@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$I86_RUN" "$I86_ROOT" "/usr/bin/${0##*/}" "$@"

@@ -31,3 +31,7 @@ sha256sum -c reference/kernel.sha256
 ```
 
 上記はそれぞれ、セルフビルド済みの `build/ref.img` と取り出した `build/1.7.5r0` がある環境用。これらの生成物は Git から除外している。
+
+## Linux クロスビルド
+
+[Linux 用のビルド手順](docs/cross.md)に従い、`tools/cross/build.sh` で作業ツリーから i86 のブートイメージを生成できる。
