@@ -1,5 +1,7 @@
 # PC-88VA の 2HD ブートローダ
 
+ここでは IPL 単体の動作を確認する。シェルまで起動するには [PC-88VA 版の使い方](pc88va.md) に従って `minix.d88` を作る。
+
 [クロスビルド](cross.md)の環境に NASM を追加し、`make probe` を実行する。`build/va/probe.d88` をドライブ 1 に入れてコールドブートすると、最後に `Loader test complete` を表示して停止する。これは機種依存のカーネルに入る手前までの試験。ディスクに DOS は不要。
 
 ![VA での IPL 単体試験](va-probe.png)

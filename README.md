@@ -1,6 +1,23 @@
 # MINIX 1.7.5 for PC-88VA
 
-PC-88VA 移植の比較元は、IBM PC 互換機用の MINIX 1.7.5 i86 版。移植用のコードは `pc88va/` に置き、比較元を保存している。
+PC-88VA 用の MINIX 1.7.5 i86 版。VAEG の VA と VA2 で、2HD 1 枚からリアルモードで起動し、シェルと 2 台のフロッピードライブを使える。実機での動作は未確認。
+
+![VA で起動した MINIX の root シェル](docs/va-shell.png)
+
+## PC-88VA で起動する
+
+Linux 上で配布物のリポジトリを `../minix` に置き、手元の VAEG と ROM の場所を指定する。DOS は不要。
+
+```sh
+make check-va
+export VAEG=/path/to/vaeg
+export VAEG_ROMS=/path/to/roms
+./run-pc88va.sh va
+```
+
+`pc88va login:` で `root` と入力する。初期パスワードは空。終了時は `halt` を実行し、`PC-88VA halted.` を確認してからエミュレータを閉じる。`./run-pc88va.sh va2` では VA2 用に別のディスクを使用する。
+
+[ビルド、作業用ディスク、ドライバと動作試験](docs/pc88va.md)に詳細をまとめた。起動用の原本は `build/va/minix.d88`。比較元の IBM PC 版とは別に生成する。
 
 ## 移植元
 
@@ -19,7 +36,7 @@ python3 tools/verify_source.py
 git diff minix-1.7.5 -- include src man
 ```
 
-検証スクリプトは [5 ファイルの SHA-256](reference/media.sha256) を照合する。配布物が Git 管理されている場合は [固定コミット](reference/upstream.commit) の各ファイルとも比較する。続いて作業ツリーの原本との差を調べる。移植を始めた後は差が出るため、配布物のみ確認する場合は `--media-only`、別の新規ディレクトリに原本を展開する場合は `--extract build/original` を使う。
+検証スクリプトは [5 ファイルの SHA-256](reference/media.sha256) を照合する。配布物が Git 管理されている場合は [固定コミット](reference/upstream.commit) の各ファイルとも比較する。続いて作業ツリーの原本との差を調べる。VA 用の変更は `pc88va/` に置き、ビルド用のコピーにだけ適用する。配布物のみ確認する場合は `--media-only`、別の新規ディレクトリに原本を展開する場合は `--extract build/original` を使う。
 
 ## i86 リファレンス
 
@@ -34,8 +51,8 @@ sha256sum -c reference/kernel.sha256
 
 ## Linux クロスビルド
 
-[Linux 用のビルド手順](docs/cross.md)に従い、`tools/cross/build.sh` で作業ツリーから i86 のブートイメージを生成できる。
+[Linux 用のビルド手順](docs/cross.md)に従い、`make reference` で IBM PC 用の i86 ブートイメージを生成し、配布版と比較する。セルフビルド済みの HDD があれば `make compare-native` で 67 個のオブジェクトから最終イメージまで比較できる。
 
-## PC-88VA
+## ブートローダの単体試験
 
-[2HD ブートローダ](docs/boot.md)の単体試験は `make probe` で作成できる。比較元の IBM PC 用カーネルは実行せず、ロードの検証後に停止する。
+`make probe` で [2HD ブートローダ](docs/boot.md)の試験用ディスク `build/va/probe.d88` を作成する。このディスクは比較元の IBM PC 用カーネルを読み込み、実行直前に停止する。

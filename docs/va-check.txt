@@ -1,0 +1,31 @@
+MINIX 1.7.5 i86 for PC-88VA, 2026-12-27
+VAEG SDL2 Rel.20261223 (m209, e5c4056e), models va and va2
+Linux, GCC 15.2.0, GNU Make 4.4.1, Python 3.14.4, NASM 3.01, util-linux 2.41.3
+
+IBM PC reference loader tests
+va 7000:038d OK {'ax': 5120, 'bx': 8192, 'cx': 204, 'dx': 59136}
+va bad checksum rejected
+va2 7000:038d OK {'ax': 5120, 'bx': 8192, 'cx': 204, 'dx': 59136}
+va 1400:0000 OK {'cs': 5120, 'ds': 8192, 'es': 8192, 'ss': 28672, 'sp': 16360, 'ip': 0}
+va2 1400:0000 OK {'cs': 5120, 'ds': 8192, 'es': 8192, 'ss': 28672, 'sp': 16360, 'ip': 0}
+
+PC-88VA system disk
+a7bb80835288582959261c02223357a042a73fb3fdc107df40e347f66049257a  build/va/cross/image
+b8c4b991f46a5604911259ab7f12c08daa413cb6f52648c545640d8b8f6ea69a  build/va/minix.d88
+6bd73912be5a7ed23a3cf0cbb8839fef73188b3b2959752e1764c701f5036f0d  build/va/minix.img
+minix.d88: V1 filesystem, IPL, 181 KiB i86 payload, 55 i86 executable paths OK
+
+MINIX guest
+Executing in real mode
+Memory size =  512K   MINIX = 261K   RAM disk =    0K   Available =  251K
+Minix pc88va 1.7 5 i86
+intr = ^C 20 rows 80 columns
+
+Two-drive tests
+va login, uname, sleep, mount, sync, unmount, halt OK {'timer': 6199, 'keyboard': 246, 'fdc': 229}
+va root and drive 2 contents and fsck OK
+va2 login, uname, sleep, mount, sync, unmount, halt OK {'timer': 6330, 'keyboard': 260, 'fdc': 228}
+va2 root and drive 2 contents and fsck OK
+Persistent data verified on cold boot.
+va2 Ctrl+C, write protection, read-only mount, eject, empty drive, halt OK
+Last 512 bytes written and read correctly, all other bytes preserved
