@@ -22,7 +22,7 @@ va:
 	tools/cross/build.sh va
 	python3 tools/va/system.py
 
-.PHONY: check-va test-va test-va-errors
+.PHONY: check-va test-va test-va-errors test-va-boundary
 check-va: va
 	python3 tools/va/check_media.py
 	python3 tools/va/test_media.py
@@ -30,3 +30,5 @@ test-va: va
 	python3 tools/va/test_system.py
 test-va-errors: va
 	python3 tools/va/test_errors.py
+test-va-boundary: va
+	python3 tools/va/test_boundary.py
