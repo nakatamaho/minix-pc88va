@@ -1,12 +1,36 @@
 # MINIX 1.7.5 for PC-88VA
 
-PC-88VA 用の MINIX 1.7.5 i86 版。VAEG の VA と VA2 で、2HD 1 枚からリアルモードで起動し、シェルと 2 台のフロッピードライブを使える。実機での動作は未確認。
+PC-88VA 用の MINIX 1.7.5 i86 版。VAEG の VA と VA2 で、40 MB SASI HDD または 2HD からリアルモードで起動できる。HDD 版には `cc`、`make`、ライブラリとソース一式を収録した。実機での動作は未確認。
 
-![VA で起動した MINIX の root シェル](docs/va-shell.png)
-
-## PC-88VA で起動する
+## 40 MB HDD でセルフビルドする
 
 Linux 上で配布物のリポジトリを `../minix` に置き、手元の VAEG と ROM の場所を指定する。DOS は不要。
+
+```sh
+make check-sasi
+export VAEG=/path/to/vaeg
+export VAEG_ROMS=/path/to/roms
+./run-pc88va.sh va2 sasi
+```
+
+`pc88va login:` で `root` と入力する。初期パスワードは空。以下は **MINIX のシェル** で実行する。
+
+```sh
+cd /usr/src
+make buildworld kernel
+make installkernel
+halt
+```
+
+`PC-88VA halted.` を確認してから VAEG を閉じる。次回も同じコマンドで起動し、`SASI guest kernel` と表示されれば更新完了。元に戻す場合は `/usr/src` で `make restorekernel` を実行して停止・再起動する。
+
+Linux 上で `make test-sasi` を実行すると、専用のテスト環境で MINIX 自身が一通りビルドし、検査済みの `build/va/sasi/self.hdi` を生成する。このディスクを使うには `./run-pc88va.sh va2 self` を実行する。[HDD 版の使い方と検証手順](docs/sasi.md)に作業用コピー、ビルドの範囲、実行時間と制限をまとめた。
+
+![テスト用に起動メッセージを変えたカーネルを VA2 で実行](docs/va-sasi-edit.png)
+
+## 2HD から起動する
+
+コンパイラを含まない小さな構成では、2HD 1 枚でシェルと 2 台のフロッピードライブを使える。
 
 ```sh
 make check-va
@@ -18,6 +42,8 @@ export VAEG_ROMS=/path/to/roms
 `pc88va login:` で `root` と入力する。初期パスワードは空。終了時は `halt` を実行し、`PC-88VA halted.` を確認してからエミュレータを閉じる。`./run-pc88va.sh va2` では VA2 用に別のディスクを使用する。
 
 [ビルド、作業用ディスク、ドライバと動作試験](docs/pc88va.md)に詳細をまとめた。起動用の原本は `build/va/minix.d88`。比較元の IBM PC 版とは別に生成する。
+
+![VA で起動した MINIX の root シェル](docs/va-shell.png)
 
 ## 移植元
 

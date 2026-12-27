@@ -1,0 +1,71 @@
+MINIX 1.7.5 i86 / PC-88VA SASI 40 MB
+2026-12-27, Linux, GCC 15.2.0, GNU Make 4.4.1, Python 3.14.4, NASM 3.01, util-linux 2.41.3
+VAEG SDL2 Rel.20261223 (m209, e5c4056e), VA and VA2, 640 KiB
+Physical PC-88VA hardware was not tested.
+
+SHA-256 of the tested files in build/va/sasi
+b551aaff3996dc28b207c08c5e18a9bef45b531af46a33e07e50f7e8dadc9b6f  minix.hdi
+b08244a24ed90a6c1a6d83459dd0f2e75fb6cadd3e6d1f7d4f30adadfd225318  minix.img
+dfa071d15ced1994ffcac2bc2acfa9032cfc7ed7e819a45a46c8ecd5e5efd0e4  minix.ipl
+f50568c78bdd288fa976cd381ff24f17b3bbc6d4fa441072ccb6a0fff79cb1f4  cross/image
+76c27f7ca30c1d23a4cf8eb6ffc7412c6ac757f2c718c9c22250c8758173d996  self.hdi
+
+First boot on the i86 batch machine
+  SASI base kernel
+  Executing in real mode
+  Memory size =  640K   MINIX = 265K   RAM disk =    0K   Available =  376K
+  PC-88VA SASI root on /dev/hd0
+  cd /usr/src && make buildworld kernel && make installkernel
+  LIBRARIES_OK
+  COMMANDS_OK
+  BUILDWORLD_OK
+  KERNEL_OK
+  Installed guest kernel, 185 KiB, sum 9de9
+  VA_STATUS=0
+  PC-88VA halted.
+  741857 SASI reads, 123629 writes
+  The 1996 userland sources produced ACK warnings and strict diagnostics.
+  No build command failed. No kernel, MM, FS or installer warnings.
+
+Native build checks
+  8 archives, all ordered ACK member names and bytes match /usr/lib, including symbol indexes
+  ncrtso.o and 10 keymaps match the i86 distribution
+  226 i86 command executables and 4 adventure data files, 6 boot programs and ps
+  69 kernel, MM and FS object files identical to cross build
+  kernel/kernel, mm/mm, fs/fs, tools/init, tools/ps and tools/image identical to cross build
+  tools/image 84480 bytes, /boot.next payload identical to /boot.va
+  A separate clean checkout produced byte-identical minix.hdi and self.hdi files.
+  Initial disk 40590 blocks, 22380 free. Self build 40590 blocks, 15227 free.
+  Both released V1 volumes passed fsck.minix -f after stripping the HDI header.
+
+Cold boots of disposable copies on the batch machine
+  Incremental make buildworld kernel and make installkernel passed.
+  Rebuilt cc driver, sh and make compiled and ran hello.c and checked the kernel.
+  Rebuilt bc -l returned 1.00000000000000000000 for c(0). Rebuilt uname and ps ran.
+  Changing the banner in kernel/tty.c then running make installkernel rebuilt tty.o.
+  Booted the altered kernel and observed "Self build running in real mode".
+  make restorekernel and offline recovery selected the same base kernel.
+  Invalid install input preserved the active slot.
+  A corrupt descriptor and a corrupt payload both fell back to the base kernel.
+  One DMA timeout and one SASI error status caused two resets and a successful retry.
+  Last block 40589 write/read matched, block 40590 returned EOF. make clean passed.
+
+Second generation on a disposable copy of self.hdi
+  Placed the rebuilt cc driver and make first in PATH and installed the new
+  libraries and ncrtso.o on the copy. Kept the distributed ACK back ends.
+  make clean && make buildworld kernel && make installkernel returned 0.
+  The 226 command executables, 4 data files and kernel matched the first build.
+  Booted this kernel and used the newly compiled cc driver and sh to run hello.c.
+
+VAEG firmware cold boots, interrupt counts from events.tsv
+  disk        model    timer  keyboard  SASI  FDC
+  minix.hdi   VA        8289       260   939   12
+  minix.hdi   VA2       8353       260   939   12
+  self.hdi    VA        8291       312  1336   12
+  self.hdi    VA2       8355       312  1336   12
+  Each model booted both disks, logged in, reported Minix pc88va 1.7 5 i86,
+  compiled hello.c, printed HELLO VA I86, mounted /dev/fd1, copied the executable
+  from SASI to 2HD, unmounted and halted. The two copies matched on the host.
+  Both self.hdi boots reported SASI guest kernel and KERNEL_OK after make kernel.
+  A separate VA2 cold boot ran the kernel with the changed startup banner.
+  Two VA2 launches with run-pc88va.sh preserved a file on the working HDI.
