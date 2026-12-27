@@ -1,5 +1,6 @@
-/* 8086 integer instructions used by the i86 ACK suite. No privileged
- * instructions or PC devices. Map MINIX text/data to separate 64K banks. */
+/* 8086 integer instructions used by the i86 ACK suite. By default,
+ * map MINIX text/data to separate 64K banks. I86_SYSTEM runs the same
+ * interpreter with real-mode segments, hardware interrupts and I/O. */
 #include "i86.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,17 +17,27 @@ static int override;
 
 static _Noreturn void fault(const char *reason)
 {
+#ifdef I86_SYSTEM
+    u8 opcode = memory[S[CS]*16+start];
+    fprintf(stderr, "CS=%04x DS=%04x SS=%04x\n", S[CS], S[DS], S[SS]);
+#else
+    u8 opcode = S[CS] ? cpu.text[start] : cpu.data[start];
+#endif
     fprintf(stderr, "%s: %s at %04x (opcode %02x) AX=%04x BX=%04x CX=%04x DX=%04x SP=%04x\n",
-            program, reason, start, S[CS] ? cpu.text[start] : cpu.data[start],
+            program, reason, start, opcode,
             R[AX], R[BX], R[CX], R[DX], R[SP]);
     exit(125);
 }
 
 static inline u8 *bank(int seg)
 {
+#ifdef I86_SYSTEM
+    return memory + S[seg]*16;
+#else
     if (S[seg] == 0) return cpu.data;
     if (S[seg] == 0x1000) return cpu.text;
     fault("unsupported segment");
+#endif
 }
 
 static inline unsigned fetch(void) { return bank(CS)[IP++]; }
@@ -71,6 +82,18 @@ static inline u16 pop(void)
     R[SP] += 2;
     return v;
 }
+
+#ifdef I86_SYSTEM
+static void enter_interrupt(unsigned vector)
+{
+    push(F | 0xf002);
+    F &= ~0x300;
+    push(S[CS]);
+    push(IP);
+    IP = get16(memory + vector * 4);
+    S[CS] = get16(memory + vector * 4 + 2);
+}
+#endif
 
 /* ModR/M, including the 8086 BP -> SS default and direct addressing. */
 typedef struct { int segment; u16 offset; } operand;
@@ -237,19 +260,35 @@ static void strings(int op, int w, int rep)
 
 void run(void)
 {
+#ifdef I86_SYSTEM
+    unsigned cycles = 0, shadow = 0;
+#endif
     for (;;) {
         unsigned op, g, m, a, b, v;
         int rep = 0, w;
         operand dst;
+#ifdef I86_SYSTEM
+        if (!(++cycles & 63) && !shadow) {
+            int vector = machine_event();
+            if (vector >= 0) enter_interrupt(vector);
+        }
+        shadow = 0;
+#endif
         start = IP;
         override = -1;
         for (;;) {
             op = fetch();
             if ((op & 0xe7) == 0x26) override = (op >> 3) & 3;
+#ifdef I86_SYSTEM
+            else if (op == 0xf0) continue;
+#endif
             else if (op == 0xf2 || op == 0xf3) rep = op;
             else break;
         }
         w = op & 1;
+#ifdef I86_SYSTEM
+        if (op == 0x17 || op == 0x8e || op == 0xfb) shadow = 1;
+#endif
         if (op < 0x40 && (op & 7) < 6) {
             g = op>>3;
             if (op & 4) {
@@ -280,6 +319,15 @@ void run(void)
         } else switch (op) {
         case 0x06: case 0x0e: case 0x16: case 0x1e: push(S[op>>3]); break;
         case 0x07: case 0x17: case 0x1f: S[op>>3] = pop(); break;
+#ifdef I86_SYSTEM
+        /* V30-compatible encodings used by the distributed i86 /bin/sh. */
+        case 0x68: push(imm(1)); break;
+        case 0x6a: push((int8_t)fetch()); break;
+        case 0xc0: case 0xc1:
+            m = fetch(); dst = decode(m); a = fetch();
+            writeop(dst,w,shift((m>>3)&7,readop(dst,w),w,a));
+            break;
+#endif
         case 0x80: case 0x81: case 0x83:
             m = fetch(); g = (m>>3)&7; dst = decode(m);
             b = op == 0x83 ? (u16)(int8_t)fetch() : imm(w);
@@ -316,10 +364,39 @@ void run(void)
         case 0xc2: a = imm(1); IP = pop(); R[SP] += a; break;
         case 0xc3: IP = pop(); break;
         case 0xc6: case 0xc7: dst = decode(fetch()); writeop(dst,w,imm(w)); break;
+#ifdef I86_SYSTEM
+        case 0x9a: case 0xea:
+            a = imm(1); b = imm(1);
+            if (op == 0x9a) { push(S[CS]); push(IP); }
+            IP = a; S[CS] = b;
+            break;
+        case 0xc4: case 0xc5:
+            m = fetch(); dst = decode(m);
+            if (dst.segment < 0) fault("invalid far pointer");
+            R[(m>>3)&7] = readop(dst,1);
+            S[op == 0xc4 ? ES : DS] = load(dst.segment,dst.offset+2,1);
+            break;
+        case 0xca: case 0xcb:
+            a = op == 0xca ? imm(1) : 0;
+            IP = pop(); S[CS] = pop(); R[SP] += a;
+            break;
+        case 0xcc: enter_interrupt(3); break;
+        case 0xcd:
+            a = fetch();
+            if (!machine_bios(a)) enter_interrupt(a);
+            break;
+        case 0xcf: IP = pop(); S[CS] = pop(); F = pop(); break;
+        case 0xe4: case 0xec: setreg(AX,0,machine_in(op == 0xe4 ? fetch() : R[DX])); break;
+        case 0xe6: case 0xee: machine_out(op == 0xe6 ? fetch() : R[DX],R[AX]); break;
+        case 0xf4: machine_halt(); break;
+        case 0xfa: F &= ~0x200; break;
+        case 0xfb: F |= 0x200; break;
+#else
         case 0xcd:
             if (fetch() != 32) fault("unknown interrupt");
             minix_call();
             break;
+#endif
         case 0xd0: case 0xd1: case 0xd2: case 0xd3:
             m = fetch(); dst = decode(m);
             writeop(dst,w,shift((m>>3)&7,readop(dst,w),w,op&2 ? reg(CX,0) : 1));
@@ -350,6 +427,13 @@ void run(void)
             m = fetch(); g = (m>>3)&7; dst = decode(m); a = readop(dst,w);
             if (g < 2) writeop(dst,w,step(a,g,w));
             else if (g == 2) { push(IP); IP = a; }
+#ifdef I86_SYSTEM
+            else if ((g == 3 || g == 5) && dst.segment >= 0) {
+                b = load(dst.segment,dst.offset+2,1);
+                if (g == 3) { push(S[CS]); push(IP); }
+                IP = a; S[CS] = b;
+            }
+#endif
             else if (g == 4) IP = a;
             else if (g == 6) push(a);
             else fault("unsupported group 5");

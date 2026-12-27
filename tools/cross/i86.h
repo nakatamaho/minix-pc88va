@@ -16,7 +16,17 @@ struct cpu {
 
 extern struct cpu cpu;
 extern char program[];
+#ifdef I86_SYSTEM
+/* An optional real-mode bus for booting the VA kernel in tests. */
+extern u8 memory[0x110000];
+int machine_event(void);
+int machine_bios(unsigned vector);
+unsigned machine_in(u16 port);
+void machine_out(u16 port, u8 value);
+void machine_halt(void);
+#else
 void minix_call(void);
+#endif
 void run(void);
 
 static inline u16 get16(const u8 *p) { return p[0] | p[1] << 8; }

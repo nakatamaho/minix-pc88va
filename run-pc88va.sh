@@ -2,26 +2,46 @@
 # Use an independent writable disk. A new build never overwrites guest data.
 set -euo pipefail
 model=${1:-va}
-if (( $# > 1 )) || [[ $model != va && $model != va2 ]]; then
-    echo "Usage: $0 [va|va2]" >&2
+media=${2:-2hd}
+if (( $# > 2 )) || [[ $model != va && $model != va2 ]] ||
+        [[ $media != 2hd && $media != sasi && $media != self ]]; then
+    echo "Usage: $0 [va|va2] [2hd|sasi|self]" >&2
     exit 2
 fi
 : "${VAEG_ROMS:?Set VAEG_ROMS to your local ROM directory}"
 vaeg=$(command -v "${VAEG:-vaeg}") || { echo 'Set VAEG to the VAEG SDL2 executable.' >&2; exit 1; }
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 out=$here/build/va
+case $media in
+    2hd)  seed=minix.d88; disk=work-$model.d88; target=va ;;
+    sasi) out=$out/sasi; seed=minix.hdi; disk=work-$model.hdi; target=sasi ;;
+    self) out=$out/sasi; seed=self.hdi; disk=self-$model.hdi; target=test-sasi ;;
+esac
 mkdir -p "$out"
-disk=$out/work-$model.d88
+disk=$out/$disk
 exec 9>"$disk.lock"
 flock -n 9 || { echo "Disk in use: $disk" >&2; exit 1; }
 if [[ ! -e $disk ]]; then
-    if [[ ! -e $out/minix.d88 ]]; then make -C "$here" va; fi
+    if [[ ! -e $out/$seed ]]; then make -C "$here" "$target"; fi
     tmp=$(mktemp "$out/new-$model.XXXXXXXX")
     trap 'rm -f -- "$tmp"' EXIT
-    cp -- "$out/minix.d88" "$tmp"
+    cp -- "$out/$seed" "$tmp"
     ln -- "$tmp" "$disk"
     rm -- "$tmp"
     trap - EXIT
 fi
 echo "Persistent $model disk: $disk"
-"$vaeg" --model "$model" --roms "$VAEG_ROMS" --no-cfg --no-bkupmem --fdd1 "$disk"
+if [[ $media == 2hd ]]; then
+    args=(--no-cfg --no-bkupmem --fdd1 "$disk")
+else
+    # Use dedicated firmware settings. With --no-bkupmem VAEG does not
+    # enable fixed-disk boot, even with a disk attached.
+    cfg=$disk.ini
+    if [[ ! -e $cfg ]]; then
+        printf '%s\n' '[NekoProjectII]' Main_RAM=640 Main_RAM_Auto=true \
+            Boot_FixedDisk=true calendar=false >"$cfg"
+    fi
+    args=(--cfg "$cfg" --bkupmem "$disk.dat" --fdd1 none --fdd2 none
+          --sasi1 "$disk" --sasi2 none)
+fi
+"$vaeg" --model "$model" --roms "$VAEG_ROMS" "${args[@]}"

@@ -11,9 +11,9 @@ from emulate import run, screen
 from media import KCS
 
 
-def symbols():
+def symbols(root=OUT):
     """Read ACK's 8-character a.out symbol names from the linked kernel."""
-    binary = (OUT/"cross/root/usr/src/kernel/kernel").read_bytes()
+    binary = (root/"cross/root/usr/src/kernel/kernel").read_bytes()
     size, = struct.unpack_from("<I", binary, 28)
     if size == 0 or size > len(binary) or size % 16:
         raise ValueError("Missing kernel symbols")

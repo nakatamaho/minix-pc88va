@@ -32,3 +32,18 @@ test-va-errors: va
 	python3 tools/va/test_errors.py
 test-va-boundary: va
 	python3 tools/va/test_boundary.py
+
+.PHONY: sasi check-sasi test-sasi test-sasi-vaeg
+sasi:
+	tools/cross/build.sh sasi
+	python3 tools/va/sasi.py
+check-sasi: sasi
+	python3 tools/va/check_sasi.py
+build/va/sasi/machine: tools/cross/i86.c tools/cross/i86.h tools/va/machine.c
+	mkdir -p $(@D)
+	$(or $(HOSTCC),cc) -std=c11 -O3 -Wall -Wextra -DI86_SYSTEM -Itools/cross \
+		tools/cross/i86.c tools/va/machine.c -o $@
+test-sasi: sasi build/va/sasi/machine
+	python3 tools/va/test_sasi.py
+test-sasi-vaeg: sasi
+	python3 tools/va/test_sasi_vaeg.py

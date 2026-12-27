@@ -18,10 +18,19 @@ def run(model, disk, script, label=None, timeout=600, second=None):
     parent.mkdir(parents=True,exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix=f"{label or 'test'}-{model}-", dir=parent))
     print(out,flush=True)
-    shutil.copyfile(disk, out/"disk.d88")
     args = [str(Path(vaeg).resolve()), "--model",model,"--roms",str(Path(roms).resolve()),
-            "--no-cfg","--no-bkupmem","--nowait","--fdd1","disk.d88",
-            "--debug-script","test.debug","--debug-output-dir","."]
+            "--nowait","--debug-script","test.debug","--debug-output-dir","."]
+    if disk.suffix == ".hdi":
+        shutil.copyfile(disk, out/"disk.hdi")
+        (out/"vaeg.ini").write_text("[NekoProjectII]\nMain_RAM=640\nMain_RAM_Auto=true\n"
+                                    "Boot_FixedDisk=true\ncalendar=false\n")
+        args.extend(["--cfg","vaeg.ini","--bkupmem","memory.dat","--frameskip","full",
+                     "--sasi1","disk.hdi","--sasi2","none","--fdd1","none"])
+        if not second:
+            args.extend(["--fdd2","none"])
+    else:
+        shutil.copyfile(disk, out/"disk.d88")
+        args.extend(["--no-cfg","--no-bkupmem","--fdd1","disk.d88"])
     if second:
         shutil.copyfile(second, out/"second.d88")
         args.extend(["--fdd2","second.d88"])
