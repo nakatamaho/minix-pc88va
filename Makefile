@@ -9,3 +9,10 @@ verify:
 	python3 tools/verify_source.py
 compare-native:
 	python3 tools/cross/compare.py --native-disk build/ref.img
+
+.PHONY: probe test-loader
+probe: reference
+	python3 tools/va/media.py build/cross/image build/va/probe
+test-loader: probe
+	python3 tools/va/test_loader.py
+	python3 tools/va/test_loader.py --handoff

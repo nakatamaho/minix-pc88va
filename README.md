@@ -1,6 +1,6 @@
 # MINIX 1.7.5 for PC-88VA
 
-PC-88VA 移植の比較元は、IBM PC 互換機用の MINIX 1.7.5 i86 版。現段階では PC-88VA 用の変更を加えていない。
+PC-88VA 移植の比較元は、IBM PC 互換機用の MINIX 1.7.5 i86 版。移植用のコードは `pc88va/` に置き、比較元を保存している。
 
 ## 移植元
 
@@ -35,3 +35,7 @@ sha256sum -c reference/kernel.sha256
 ## Linux クロスビルド
 
 [Linux 用のビルド手順](docs/cross.md)に従い、`tools/cross/build.sh` で作業ツリーから i86 のブートイメージを生成できる。
+
+## PC-88VA
+
+[2HD ブートローダ](docs/boot.md)の単体試験は `make probe` で作成できる。比較元の IBM PC 用カーネルは実行せず、ロードの検証後に停止する。
