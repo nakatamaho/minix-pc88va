@@ -1,5 +1,6 @@
 """Check the PC-88VA 2HD product and disposable emulator disks on Linux."""
 import json
+import stat
 import struct
 import subprocess
 
@@ -41,6 +42,24 @@ def check_disk(disk):
     return readfs(raw)
 
 
+def check_executables(files):
+    """The two true/false shell scripts are the only non-a.out commands."""
+    binaries = set()
+    for path, node in files.items():
+        if not stat.S_ISREG(node.mode) or not node.mode & 0o111:
+            continue
+        data = node.data
+        if path in ("bin/true", "bin/false") and data.startswith(b"case $0 in\n"):
+            continue
+        if len(data) < 32 or data[:2] != b"\x01\x03" or data[3] != 4:
+            raise ValueError(f"Invalid i86 executable {path}")
+        binaries.add(path)
+    required = {"bin/sh", "usr/bin/getty", "usr/bin/login", "usr/lib/pwdauth", "usr/bin/ps"}
+    if required - binaries:
+        raise ValueError(f"Missing commands: {sorted(required - binaries)}")
+    return len(binaries)
+
+
 def check_system():
     disk = OUT/"minix.d88"
     raw = disk.with_suffix(".img").read_bytes()
@@ -61,15 +80,13 @@ def check_system():
     for path, dev in {"dev/fd0": 0x0200, "dev/fd1": 0x0201, "dev/console": 0x0400}.items():
         if files[path].dev != dev:
             raise ValueError(f"Wrong device number for {path}")
-    for path in ("bin/sh", "usr/bin/getty", "usr/bin/login", "usr/lib/pwdauth", "usr/bin/ps"):
-        executable = files[path].data
-        if len(executable) < 32 or executable[:2] != b"\x01\x03" or executable[3] != 4:
-            raise ValueError(f"Invalid i86 executable {path}")
+    count = check_executables(files)
     if b":co#80:li#20:" not in files["etc/termcap"].data.split(b"\n\n")[0]:
         raise ValueError("Expected the 80 x 20 console in termcap")
     if d88(raw) != disk.read_bytes():
         raise ValueError("D88 round trip mismatch")
-    print(f"{disk.name}: V1 filesystem, IPL, {len(payload)//BLOCK} KiB i86 payload OK")
+    print(f"{disk.name}: V1 filesystem, IPL, {len(payload)//BLOCK} KiB i86 payload, "
+          f"{count} i86 executable paths OK")
     return files
 
 

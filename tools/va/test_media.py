@@ -2,8 +2,9 @@
 import struct
 import unittest
 
-from check_media import OUT, unpack_disk
+from check_media import OUT, check_executables, unpack_disk
 from media import layout
+from i86_disk import readfs
 
 
 class MediaTests(unittest.TestCase):
@@ -36,6 +37,13 @@ class MediaTests(unittest.TestCase):
             bad[offset] ^= 1
             with self.subTest(offset=offset), self.assertRaises(ValueError):
                 unpack_disk(bad)
+
+    def test_other_cpu_in_user_command(self):
+        files = readfs((OUT/"minix.img").read_bytes())
+        node = files["usr/bin/ed"]
+        node.data = node.data[:3] + b"\x10" + node.data[4:]  # A_I80386
+        with self.assertRaisesRegex(ValueError, "usr/bin/ed"):
+            check_executables(files)
 
 
 if __name__ == "__main__":
