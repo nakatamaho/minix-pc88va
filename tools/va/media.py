@@ -1,4 +1,4 @@
-"""PC-88VA 2HD boot image, using MINIX 1.7.5's 16-bit monitor ABI."""
+"""PC-88VA 2HD and SASI boot images using MINIX 1.7.5's i86 monitor ABI."""
 import argparse
 import json
 import struct
@@ -14,6 +14,11 @@ KCS = 0x1400          # reserve IVT, firmware work areas and fonts
 LIMIT = 0x70000       # relocated IPL and its stack
 CYLINDERS = 77
 SECTORS = CYLINDERS*2*8
+HDI_GEOMETRY = (256, 33, 8, 615)  # bytes/sector, sectors, heads, cylinders
+HDI_BLOCKS = 615 * 8 * 33 // 4
+HDI_HEADER = 4096
+SLOT_BLOCKS = (LIMIT - 16*KCS) // BLOCK
+SLOT_MAGIC = b"VA175HD\0"
 CLICK = 256
 
 
@@ -88,13 +93,26 @@ def d88(raw):
     return out
 
 
-def build(image, target, files=None):
+def hdi(raw):
+    if len(raw) != HDI_BLOCKS * BLOCK:
+        raise ValueError("Expected 40 MB PC-88VA SASI disk")
+    header = bytearray(HDI_HEADER)
+    struct.pack_into("<6I", header, 8, HDI_HEADER, len(raw), *HDI_GEOMETRY)
+    return header + raw
+
+
+def build(image, target, files=None, *, sasi=False):
     payload, procs = layout(image)
     probe = files is None
     if probe:
         files = {"": Node(0o40755,0,0,840000000)}
     files["boot.va"] = Node(0o100444,0,0,840000000,payload)
-    raw, first = writefs(files,SECTORS,512)
+    if sasi:
+        if probe:
+            raise ValueError("SASI requires the installed system")
+        slot = SLOT_MAGIC.ljust((1+SLOT_BLOCKS)*BLOCK, b"\0")
+        files["boot.next"] = Node(0o100600,0,0,840000000,slot)
+    raw, first = writefs(files, HDI_BLOCKS, 6144) if sasi else writefs(files,SECTORS,512)
     start = raw.index(payload, first*BLOCK)
     if start % BLOCK:
         raise ValueError("Unaligned payload")
@@ -102,6 +120,12 @@ def build(image, target, files=None):
                   BLOCKS=len(payload)//BLOCK, CHECKSUM=sum(x[0] for x in struct.iter_unpack("<H",payload)) & 65535)
     if probe:
         values["PROBE"] = 1
+    if sasi:
+        pos = raw.index(slot, start+len(payload))
+        if pos % BLOCK:
+            raise ValueError("Unaligned kernel slot")
+        values["SLOT"] = pos // BLOCK
+        values["SASI"] = 1
     target.parent.mkdir(parents=True, exist_ok=True)
     boot = target.with_suffix(".ipl")
     subprocess.run(["nasm","-f","bin","-Werror",*(f"-D{k}={v}" for k,v in values.items()),
@@ -110,7 +134,10 @@ def build(image, target, files=None):
         raise ValueError("Unexpected IPL size")
     raw[:BLOCK] = boot.read_bytes()
     target.with_suffix(".img").write_bytes(raw)
-    target.with_suffix(".d88").write_bytes(d88(raw))
+    if sasi:
+        target.with_suffix(".hdi").write_bytes(hdi(raw))
+    else:
+        target.with_suffix(".d88").write_bytes(d88(raw))
     info = dict(boot=values, processes=procs)
     target.with_suffix(".json").write_text(json.dumps(info,indent=2)+"\n")
     print(target,values)

@@ -1,0 +1,13 @@
+umask 022
+PATH=/bin:/usr/bin
+export PATH
+. /etc/profile
+echo 'PC-88VA SASI root on /dev/hd0'
+if test -s /etc/vatime; then
+	date -s -t `cat /etc/vatime` >/dev/null
+else
+	date -s -t 946684800 >/dev/null
+fi
+printroot >/etc/mtab
+>/etc/utmp
+update &

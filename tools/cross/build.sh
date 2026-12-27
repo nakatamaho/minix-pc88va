@@ -5,7 +5,8 @@ base=$PWD/tools/cross
 case ${1:-reference} in
     reference) out=$PWD/build/cross ;;
     va) out=$PWD/build/va/cross ;;
-    *) echo "Usage: $0 [reference|va]" >&2; exit 2 ;;
+    sasi) out=$PWD/build/va/sasi/cross ;;
+    *) echo "Usage: $0 [reference|va|sasi]" >&2; exit 2 ;;
 esac
 mkdir -p "$out/bin"
 exec 9>"$out/lock"
@@ -23,9 +24,13 @@ mkdir -p "$stage/src"
 rm -rf -- "$stage/include" "$stage/src/"{kernel,mm,fs,tools}
 cp -R include "$stage/"
 cp -R src/{kernel,mm,fs,tools} "$stage/src/"
-if [[ ${1:-reference} == va ]]; then
+if [[ ${1:-reference} != reference ]]; then
     patch -s -d "$stage" -p1 --fuzz=0 < pc88va/va.patch
     cp pc88va/kernel/* "$stage/src/kernel/"
+    if [[ $1 == sasi ]]; then
+        patch -s -d "$stage" -p1 --fuzz=0 < pc88va/sasi.patch
+        cp pc88va/sasi/wini.c "$stage/src/kernel/"
+    fi
 fi
 cd "$stage/src"
 for target in kernel mm fs; do
@@ -35,7 +40,7 @@ for target in kernel mm fs; do
         u=../.. CFLAGS="$flags" "$target"
 done
 make -C tools -rR -f Makefile image
-if [[ ${1:-reference} == va ]]; then
+if [[ ${1:-reference} != reference ]]; then
     make -C tools -rR -o /usr/include/minix/config.h -f Makefile ps
 fi
 cp tools/image "$out/image"

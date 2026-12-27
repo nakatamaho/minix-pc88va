@@ -16,7 +16,7 @@ CMDS = """getty login ls mkfs mkdir rm rmdir cp mv ln grep uname df tty
 DEVICES = "console fd0 fd1 kmem log mem null ram tty".split()
 
 
-def filesystem():
+def filesystem(cross=CROSS, *, sasi=False):
     repo = Path(os.environ.get("MINIX_DIR", BASE.parent/"minix")).resolve()
     check_media(repo)
     src = repo/"1.7.5/MINIX/I86"
@@ -24,7 +24,7 @@ def filesystem():
                  for name in ("ROOT.gz", "USR.gz"))
     unpack(usr, src/"USR.TAZ")
     for path in list(root):
-        if (path.startswith("dev/") and path[4:] not in DEVICES or
+        if (path.startswith("dev/") and path[4:] not in DEVICES and not (sasi and path == "dev/hd0") or
                 path in ("boot", "minix", "minix/1.7.5", "etc/issue", ".rhosts",
                          "bin/readclock", "bin/loadkeys", "bin/M", "bin/U")):
             del root[path]
@@ -38,14 +38,21 @@ def filesystem():
     root["etc/mtab"].data = b"/dev/fd0 / 1 rw\n"
     root["etc/motd"].data = b"MINIX 1.7.5 for PC-88VA / i86\n"
     root[".profile"].data = b"umask 022\nPATH=/bin:/usr/bin\nexport PATH\nstty erase '^H' intr '^C'\n"
-    for path in ["bin", "lib", "lib/pwdauth", "tmp", "adm", "adm/wtmp", "adm/lastlog", "etc"]:
-        root["usr/"+path] = usr[path]
-    for cmd in CMDS:
-        if "bin/"+cmd not in root:
-            root["usr/bin/"+cmd] = usr["bin/"+cmd]
+    if sasi:
+        for archive in ("SYS.TAZ", "CMD.TAZ"):
+            unpack(usr, src.parent/archive)
+        for path, node in usr.items():
+            if path:
+                root["usr/"+path] = node
+    else:
+        for path in ["bin", "lib", "lib/pwdauth", "tmp", "adm", "adm/wtmp", "adm/lastlog", "etc"]:
+            root["usr/"+path] = usr[path]
+        for cmd in CMDS:
+            if "bin/"+cmd not in root:
+                root["usr/bin/"+cmd] = usr["bin/"+cmd]
     # ps embeds kernel structure sizes and task numbers.
     ps = usr["bin/ps"]
-    ps.data = (CROSS/"root/usr/src/tools/ps").read_bytes()
+    ps.data = (cross/"root/usr/src/tools/ps").read_bytes()
     root["usr/bin/ps"] = ps
     return root
 

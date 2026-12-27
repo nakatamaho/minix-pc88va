@@ -1,0 +1,19 @@
+--- a/include/minix/config.h
++++ b/include/minix/config.h
+@@ -164,6 +164,5 @@
+ #define CHIP          INTEL
+ #define SHADOWING	  0
+-#define ENABLE_WINI	(ENABLE_AT_WINI || ENABLE_BIOS_WINI || \
+-			ENABLE_ESDI_WINI || ENABLE_XT_WINI)
++#define ENABLE_WINI     1	/* PC-88VA SASI */
+ #define ENABLE_SCSI	(ENABLE_ADAPTEC_SCSI)
+ #define ENABLE_CDROM	(ENABLE_MITSUMI_CDROM)
+--- a/src/kernel/table.c
++++ b/src/kernel/table.c
+@@ -52,5 +52,5 @@
+ 
+ #if (CHIP == INTEL)
+-#define	WINCH_STACK	(2 * SMALL_STACK * ENABLE_WINI)
++#define	WINCH_STACK	(8 * SMALL_STACK * ENABLE_WINI)
+ #else
+ #define	WINCH_STACK	(3 * SMALL_STACK * ENABLE_WINI)
