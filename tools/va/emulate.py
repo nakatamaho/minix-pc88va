@@ -9,10 +9,10 @@ import tempfile
 BASE = Path(__file__).resolve().parents[2]
 
 
-def run(model, disk, script, label=None, timeout=240, second=None):
-    vaeg = os.environ.get("VAEG") or shutil.which("vaeg")
+def run(model, disk, script, label=None, timeout=600, second=None):
+    vaeg = shutil.which(os.environ.get("VAEG") or "vaeg")
     roms = os.environ.get("VAEG_ROMS")
-    if not vaeg or not roms:
+    if not vaeg or not roms or not Path(roms).is_dir():
         raise SystemExit("Set VAEG and VAEG_ROMS to the emulator and local ROM directory")
     parent = BASE/"build/va"
     parent.mkdir(parents=True,exist_ok=True)
@@ -30,7 +30,9 @@ def run(model, disk, script, label=None, timeout=240, second=None):
     with (out/"run.log").open("wb") as log:
         result = subprocess.run(args, cwd=out, env=env, stdout=log,
                                 stderr=subprocess.STDOUT, timeout=timeout)
-    if result.returncode or not any(line.startswith("exit\t") for line in (out/"events.tsv").read_text().splitlines()):
+    events = out/"events.tsv"
+    if result.returncode or not events.is_file() or not any(
+            line.startswith("exit\t") for line in events.read_text().splitlines()):
         raise RuntimeError(f"Check {out}/run.log and events.tsv")
     return out
 

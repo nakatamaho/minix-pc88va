@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from media import BASE, build
-from i86_disk import Node, readfs, unpack
+from i86_disk import readfs, unpack
 from verify_source import check_media
 
 OUT = BASE/"build/va"

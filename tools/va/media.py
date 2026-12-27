@@ -28,13 +28,20 @@ def layout(image):
     procs = {}
     sizes = []
     for expected in ("kernel", "mm", "fs", "init"):
+        if len(image) - offset < 512:
+            raise ValueError(f"Truncated header for {expected}")
         name = image[offset:offset+64].split(b"\0")[0].decode("ascii")
         magic, flags, cpu, hlen, text, data, bss, entry, total = struct.unpack_from(
             "<2sBBB3x5I", image, offset+64)
         if (name != expected or magic != b"\x01\x03" or cpu != 4 or
                 flags & ~0x30 or hlen != 32 or entry != 0):
             raise ValueError(f"Not a 1.7.5 i86 executable: {name}")
+        if text > 65536 or total > 65536 or not total:
+            raise ValueError(f"Bad segment sizes: {name}")
         offset += 512
+        length = align(text, 512) + align(data, 512) if flags & 32 else align(text + data, 512)
+        if len(image) - offset < length:
+            raise ValueError(f"Truncated executable: {name}")
         cs = len(payload)
         if flags & 32:  # separate I&D, text and data independently padded on disk
             payload.extend(image[offset:offset+text])
@@ -43,7 +50,7 @@ def layout(image):
         else:
             data += text
         ds = len(payload)
-        if data+bss > total or total > 65536 or text > 65536:
+        if data + bss > total:
             raise ValueError(f"Bad segment sizes: {name}")
         payload.extend(image[offset:offset+data])
         offset += align(data,512)

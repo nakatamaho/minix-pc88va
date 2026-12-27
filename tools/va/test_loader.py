@@ -6,7 +6,7 @@ from media import BASE, build, Node
 from emulate import run, registers, screen
 
 
-def test(model, probe, target, info):
+def check_loader(model, probe, target, info):
     b = info["boot"]
     if probe:
         address = "7000:038d"
@@ -62,6 +62,6 @@ if __name__ == "__main__":
     models = ["va","va2"] if args.model == "both" else [args.model]
     with ThreadPoolExecutor(3) as pool:
         bad = None if args.handoff else pool.submit(corrupt, models[0], target, info)
-        list(pool.map(lambda model: test(model,not args.handoff,target,info),models))
+        list(pool.map(lambda model: check_loader(model,not args.handoff,target,info),models))
         if bad:
             bad.result()
