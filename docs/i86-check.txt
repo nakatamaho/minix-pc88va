@@ -1,0 +1,4 @@
+minix/1.7.5 110080 bytes 7b2ffb250164c254dbab82f6d198c9877eea2434d4bb9b15f36d632506c5fd65 i86 kernel mm fs init
+minix/1.7.5r0 110080 bytes 7b2ffb250164c254dbab82f6d198c9877eea2434d4bb9b15f36d632506c5fd65 i86 kernel mm fs init
+Byte-identical to the original /minix/1.7.5
+Newest boot image matches /usr/src/tools/image: minix/1.7.5r0

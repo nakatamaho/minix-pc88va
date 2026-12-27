@@ -1,0 +1,5 @@
+/build/
+__pycache__/
+/import-minix.sh
+/setup-minix-github.sh
+/minix-pc88va.bundle
