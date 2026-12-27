@@ -153,11 +153,12 @@ PRIVATE void dma(unsigned write, unsigned length)
   out_byte(DMA_MASK, mask & ~DMA_BIT);
 }
 
-PRIVATE int transfer(unsigned drive, unsigned write, unsigned lba)
+PRIVATE int transfer(unsigned drive, unsigned write, unsigned lba,
+			unsigned count)
 {
   unsigned char cmd[9], status[7];
-  unsigned cyl = lba / 16;
-  unsigned head = (lba / 8) & 1;
+  unsigned cyl = lba / (VA_SPT * VA_HEADS);
+  unsigned head = (lba / VA_SPT) & 1;
   int r;
 
   if (cylinder[drive] < 0 && position(drive, -1) != OK) return EIO;
@@ -166,12 +167,12 @@ PRIVATE int transfer(unsigned drive, unsigned write, unsigned lba)
   cmd[1] = (head << 2) | drive;
   cmd[2] = cyl;
   cmd[3] = head;
-  cmd[4] = (lba % 8) + 1;
+  cmd[4] = (lba % VA_SPT) + 1;
   cmd[5] = 3;			/* 1024 bytes per sector */
-  cmd[6] = 8;
+  cmd[6] = VA_SPT;
   cmd[7] = 0x35;
   cmd[8] = 0xFF;
-  dma(write, 1024);
+  dma(write, count * VA_SECSIZE);
   r = command(cmd, 9, 1);
   out_byte(DMA_MASK, in_byte(DMA_MASK) | DMA_BIT);
   if (r != OK || result(status, 7) != OK) return EIO;
@@ -181,11 +182,15 @@ PRIVATE int transfer(unsigned drive, unsigned write, unsigned lba)
   return OK;
 }
 
-PUBLIC int va_fd_sector(unsigned drive, unsigned write, unsigned lba)
+PUBLIC int va_fd_transfer(unsigned drive, unsigned write, unsigned lba,
+			unsigned count)
 {
   int tries, r;
   unsigned motor = 1 << drive;
   static unsigned char specify[3] = { 3, 0xDF, 0x30 };
+
+  if (lba >= VA_BLOCKS || count == 0 || count > VA_SPT - (lba % VA_SPT))
+	return EINVAL;
 
   /* Cancel pending motor-off before touching the controller. */
   clock_mess(0, va_fd_stop);
@@ -197,7 +202,7 @@ PUBLIC int va_fd_sector(unsigned drive, unsigned write, unsigned lba)
   }
   for (tries = 0; tries < 3; tries++) {
 	if (cylinder[drive] < 0 && command(specify, 3, 0) != OK) return EIO;
-	r = transfer(drive, write, lba);
+	r = transfer(drive, write, lba, count);
 	if (r != EIO) return r;
 	cylinder[drive] = -1;
   }

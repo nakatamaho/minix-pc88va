@@ -56,8 +56,6 @@ tty_t *tp;
   kb_init(tp);
   tp->tty_devwrite = va_write;
   tp->tty_echo = va_echo;
-  tp->tty_winsize.ws_row = 25;
-  tp->tty_winsize.ws_col = 80;
 }
 
 PUBLIC void putk(c)

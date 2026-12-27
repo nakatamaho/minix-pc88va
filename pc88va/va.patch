@@ -17,7 +17,7 @@
  
  /* DMA_SECTORS may be increased to speed up DMA based drivers. */
 -#define DMA_SECTORS        1	/* DMA buffer size (must be >= 1) */
-+#define DMA_SECTORS            2
++#define DMA_SECTORS            16
  
  /* Include or exclude backwards compatibility code. */
 @@ -93,6 +93,6 @@
@@ -255,3 +255,18 @@
 +  out_byte(TIMER_MODE, RATE_GENERATOR);	/* set timer to run continuously */
    out_byte(TIMER0, TIMER_COUNT);	/* load timer low byte */
    out_byte(TIMER0, TIMER_COUNT >> 8);	/* load timer high byte */
+--- a/src/kernel/tty.c
++++ b/src/kernel/tty.c
+@@ -126,5 +126,5 @@
+   },
+ };
+-PRIVATE struct winsize winsize_defaults;	/* = all zeroes */
++PRIVATE struct winsize winsize_defaults = { 20, 80, 640, 400 };
+ 
+ 
+@@ -1283,4 +1283,5 @@
+   tp->tty_intail = tp->tty_inhead = tp->tty_inbuf;
+   tp->tty_min = 1;
++  tp->tty_winsize = winsize_defaults;
+   tp->tty_termios = termios_defaults;
+   tp->tty_icancel = tp->tty_ocancel = tp->tty_ioctl = tp->tty_close =
