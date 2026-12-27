@@ -1,7 +1,7 @@
 ! PC-88VA real-mode ROM entry points, i86 ACK calling convention.
 .sect .text; .sect .rom; .sect .data; .sect .bss
 .sect .text
-.define _va_put, _va_key, _va_disk, _va_halt
+.define _va_put, _va_disk, _va_halt
 
 _va_put:
 	push	bp
@@ -14,24 +14,6 @@ _va_put:
 	mov	dx, 4(bp)
 	xor	ax, ax
 	int	0x83
-	jmp	done
-
-_va_key:
-	push	bp
-	push	si
-	push	di
-	push	ds
-	push	es
-	pushf
-	mov	ax, #0x0a00	! sense before consuming, never wait
-	int	0x82
-	jc	empty
-	mov	ax, #0x0900
-	int	0x82
-	xorb	ah, ah
-	jmp	done
-empty:
-	mov	ax, #-1
 	jmp	done
 
 _va_disk:

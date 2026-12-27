@@ -269,13 +269,7 @@
  	console.o i8259.o rs232.o dmp.o misc.o driver.o \
 --- a/src/kernel/clock.c
 +++ b/src/kernel/clock.c
-@@ -50,4 +50,5 @@
- #include <minix/com.h>
- #include "proc.h"
-+#include "va.h"
- 
- /* Constant definitions. */
-@@ -57,10 +58,9 @@
+@@ -57,10 +57,9 @@
  /* Clock parameters. */
  #if (CHIP == INTEL)
 -#define COUNTER_FREQ (2*TIMER_FREQ)	/* counter frequency using sqare wave*/
@@ -289,13 +283,7 @@
 +#define TIMER_FREQ  1996800L	/* 3993600 / 2 */
  
  #define CLOCK_ACK_BIT	0x80	/* PS/2 clock interrupt acknowledge bit */
-@@ -460,4 +460,5 @@
-   pending_ticks += ticks;
-   now = realtime + pending_ticks;
-+  va_kbd_tick();
-   if (tty_timeout <= now) tty_wakeup(now);	/* possibly wake up TTY */
- #if (CHIP != M68000)
-@@ -498,5 +499,6 @@
+@@ -498,5 +497,6 @@
  /* Initialize channel 0 of the 8253A timer to e.g. 60 Hz. */
  
 -  out_byte(TIMER_MODE, SQUARE_WAVE);	/* set timer to run continuously */
