@@ -69,3 +69,23 @@ VAEG firmware cold boots, interrupt counts from events.tsv
   Both self.hdi boots reported SASI guest kernel and KERNEL_OK after make kernel.
   A separate VA2 cold boot ran the kernel with the changed startup banner.
   Two VA2 launches with run-pc88va.sh preserved a file on the working HDI.
+
+Full guest builds using VAEG firmware on both models, 2026-12-27
+  Started from separate minix.hdi copies with 640 KiB RAM.
+  Ran make buildworld kernel and make installkernel in /usr/src.
+  VA resumed from paired VAEG machine and disk checkpoints. The first
+  post-build fsck passed without repairs. The VA image is va-built.hdi.
+  VA2 was interrupted after the libraries and boot tools. Repaired three
+  unused zones on a copy, verified the libraries and boot tools, removed
+  the interrupted cc output and restarted make. One unreferenced zone
+  remained after halt. Clearing one bitmap bit on a copy fixed it.
+  Both builds returned 0 and installed a 185 KiB kernel with sum 9de9.
+  Compared the VA, VA2 and batch builds byte for byte. All 226 command
+  executables, four data files, tools/image, /boot.va and /boot.next matched.
+  The 69 objects matched the cross build. Both VAEG-built disks passed
+  check_sasi.py --built and cold-booted on the corresponding model.
+  Repeated cc, make kernel, floppy copy, halt and fsck successfully.
+  The repaired VA2 test disk is excluded from the ZIP.
+
+982fe6969aaa606bd1a61ff00e2525bb5b272df010ccbdbe9de6d2c37c8504af  va-built.hdi
+1313cfdf52798334bdc0b66119a5305017465add23bc7ff8911e94aecf77ee2b  va-built.log
