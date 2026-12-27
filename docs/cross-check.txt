@@ -1,0 +1,12 @@
+python3 tools/cross/compare.py --native-disk build/ref.img
+Verified five distribution files
+Linux = I86/ROOT.gz /minix/1.7.5 (110080 bytes, SHA-256 7b2ffb250164c254dbab82f6d198c9877eea2434d4bb9b15f36d632506c5fd65)
+A_I8086: kernel mm fs init
+kernel/kernel: identical (68370 bytes)
+mm/mm: identical (16316 bytes)
+fs/fs: identical (34088 bytes)
+tools/init: identical (11202 bytes)
+tools/image: identical (110080 bytes)
+kernel: 35 identical object files
+mm: 11 identical object files
+fs: 21 identical object files
