@@ -5,8 +5,8 @@ import shutil
 import subprocess
 import tempfile
 
-from check_sasi import OUT, BLOCK, HDI_HEADER, HDI_BLOCKS, check_build, check_disk, check_seed, metadata
-from media import layout
+from check_sasi import LIBS, OUT, check_build, check_disk, check_seed, commands, metadata
+from media import BLOCK, HDI_HEADER, HDI_BLOCKS, layout
 from i86_disk import readfs
 from restore_sasi import restore
 
@@ -15,6 +15,10 @@ OK = ("LIBRARIES_OK", "COMMANDS_OK", "BUILDWORLD_OK", "KERNEL_OK",
       "Installed guest kernel,")
 CHANGE = ("cd /usr/src && sed 's/Executing in/Self build running in/' kernel/tty.c > t"
           " && mv t kernel/tty.c && make installkernel")
+STAGE = ("cd /usr/src && mkdir /stage && cp commands/i86/cc commands/make/make /stage"
+         " && chmem =35000 /stage/make && cp lib/*.a lib/ncrtso.o /usr/lib && ls -l /stage")
+REBUILD = ("PATH=/stage:/bin:/usr/bin; export PATH; which cc && which make"
+           " && cd /usr/src && make clean && make buildworld kernel && make installkernel")
 
 
 def guest(out, source, name, cmd, *expected, status=0, retry=False):
@@ -110,17 +114,45 @@ def exercise(out, built):
     print("Rebuild, edited kernel, rollback, retry, corrupt image fallback, last block and clean OK")
 
 
+def compare_generations(first, second):
+    source = check_build(first)
+    result = check_build(second)
+    for path in commands(source):
+        if source[path].data != result[path].data:
+            raise ValueError(f"Second-generation build differs: {path}")
+    for name in LIBS + ["ncrtso.o"]:
+        if result["usr/lib/"+name].data != source["usr/src/lib/"+name].data:
+            raise ValueError(f"Expected first-generation library: {name}")
+    print("Second-generation commands, data, libraries and kernel OK",flush=True)
+
+
+def bootstrap(out, built):
+    # The first-generation cc driver, make and libraries are staged on an
+    # expendable disk. The original ACK compiler passes remain installed.
+    staged = guest(out, built, "stage", STAGE, "35000 bytes")
+    second = guest(out, staged, "second", REBUILD, "\n/stage/cc\n", "\n/stage/make\n", *OK)
+    compare_generations(built,second)
+    staged.unlink()
+    second.unlink()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--built", type=Path, help="retest an existing self-build without publishing it")
+    parser.add_argument("--bootstrap", action="store_true",
+                        help="also clean and build again with the newly built cc, make and libraries")
     args = parser.parse_args()
     check_seed()
     out = Path(tempfile.mkdtemp(prefix="native-", dir=OUT))
     built = args.built or guest(out, OUT/"minix.hdi", "build", BUILD, "SASI base kernel", *OK)
     exercise(out,built)
+    if args.bootstrap:
+        bootstrap(out,built)
     if not args.built:
         # Publish only the successful native build. Persistent working
         # copies used by run-pc88va.sh have different names.
+        shutil.copyfile(out/"build.log",out/"self.log")
+        (out/"self.log").replace(OUT/"self.log")
         built.replace(OUT/"self.hdi")
         print("Created", OUT/"self.hdi")
 
