@@ -2,7 +2,11 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/../.."
 base=$PWD/tools/cross
-out=$PWD/build/cross
+case ${1:-reference} in
+    reference) out=$PWD/build/cross ;;
+    va) out=$PWD/build/va/cross ;;
+    *) echo "Usage: $0 [reference|va]" >&2; exit 2 ;;
+esac
 mkdir -p "$out/bin"
 exec 9>"$out/lock"
 flock -n 9 || { echo "Another cross build is in progress" >&2; exit 1; }
@@ -19,6 +23,10 @@ mkdir -p "$stage/src"
 rm -rf -- "$stage/include" "$stage/src/"{kernel,mm,fs,tools}
 cp -R include "$stage/"
 cp -R src/{kernel,mm,fs,tools} "$stage/src/"
+if [[ ${1:-reference} == va ]]; then
+    patch -s -d "$stage" -p1 --fuzz=0 < pc88va/va.patch
+    cp pc88va/kernel/* "$stage/src/kernel/"
+fi
 cd "$stage/src"
 for target in kernel mm fs; do
     flags=-I/usr/include
@@ -27,5 +35,8 @@ for target in kernel mm fs; do
         u=../.. CFLAGS="$flags" "$target"
 done
 make -C tools -rR -f Makefile image
+if [[ ${1:-reference} == va ]]; then
+    make -C tools -rR -o /usr/include/minix/config.h -f Makefile ps
+fi
 cp tools/image "$out/image"
 sha256sum "$out/image"

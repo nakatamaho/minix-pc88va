@@ -1,0 +1,305 @@
+--- a/include/minix/config.h
++++ b/include/minix/config.h
+@@ -72,14 +72,14 @@
+ /* Include or exclude device drivers.  Set to 1 to include, 0 to exclude. */
+ #define ENABLE_NETWORKING  0	/* enable TCP/IP code */
+-#define ENABLE_AT_WINI     1	/* enable AT winchester driver */
+-#define ENABLE_BIOS_WINI   1	/* enable BIOS winchester driver */
+-#define ENABLE_ESDI_WINI   1	/* enable ESDI winchester driver */
++#define ENABLE_AT_WINI         0
++#define ENABLE_BIOS_WINI       0
++#define ENABLE_ESDI_WINI       0
+ #define ENABLE_XT_WINI     0	/* enable XT winchester driver */
+-#define ENABLE_ADAPTEC_SCSI 1	/* enable ADAPTEC SCSI driver */
++#define ENABLE_ADAPTEC_SCSI    0
+ #define ENABLE_MITSUMI_CDROM 0	/* enable Mitsumi CD-ROM driver */
+ #define ENABLE_SB_AUDIO    0	/* enable Soundblaster audio driver */
+ 
+ /* DMA_SECTORS may be increased to speed up DMA based drivers. */
+-#define DMA_SECTORS        1	/* DMA buffer size (must be >= 1) */
++#define DMA_SECTORS            2
+ 
+ /* Include or exclude backwards compatibility code. */
+@@ -93,6 +93,6 @@
+  * system can handle.
+  */
+-#define NR_CONS            2	/* # system consoles (1 to 8) */
+-#define	NR_RS_LINES	   2	/* # rs232 terminals (0, 1, or 2) */
++#define NR_CONS                1
++#define NR_RS_LINES            0
+ #define	NR_PTYS		   0	/* # pseudo terminals (0 to 64) */
+ 
+--- a/src/kernel/const.h
++++ b/src/kernel/const.h
+@@ -3,5 +3,5 @@
+ #if (CHIP == INTEL)
+ 
+-#define K_STACK_BYTES   1024	/* how many bytes for the kernel stack */
++#define K_STACK_BYTES          2048
+ 
+ #define INIT_PSW      0x0200	/* initial psw */
+@@ -49,5 +49,5 @@
+  */
+ #define BIOS_IRQ0_VEC   0x08	/* base of IRQ0-7 vectors used by BIOS */
+-#define BIOS_IRQ8_VEC   0x70	/* base of IRQ8-15 vectors used by BIOS */
++#define BIOS_IRQ8_VEC          0x10
+ #define IRQ0_VECTOR     0x28	/* more or less arbitrary, but > SYS_VECTOR */
+ #define IRQ8_VECTOR     0x30 	/* together for simplicity */
+@@ -57,5 +57,5 @@
+ #define CLOCK_IRQ          0
+ #define KEYBOARD_IRQ       1
+-#define CASCADE_IRQ        2	/* cascade enable for 2nd AT controller */
++#define CASCADE_IRQ            7
+ #define ETHER_IRQ          3	/* default ethernet interrupt vector */
+ #define SECONDARY_IRQ      3	/* RS232 interrupt vector for port 2 */
+@@ -77,8 +77,8 @@
+ 
+ /* 8259A interrupt controller ports. */
+-#define INT_CTL         0x20	/* I/O port for interrupt controller */
+-#define INT_CTLMASK     0x21	/* setting bits in this port disables ints */
+-#define INT2_CTL        0xA0	/* I/O port for second interrupt controller */
+-#define INT2_CTLMASK    0xA1	/* setting bits in this port disables ints */
++#define INT_CTL                0x188
++#define INT_CTLMASK            0x18A
++#define INT2_CTL               0x184
++#define INT2_CTLMASK           0x186
+ 
+ /* Magic numbers for interrupt controller. */
+@@ -91,7 +91,7 @@
+ #define PCR		0x65	/* Planar Control Register */
+ #define PORT_B          0x61	/* I/O port for 8255 port B (kbd, beeper...) */
+-#define TIMER0          0x40	/* I/O port for timer channel 0 */
+-#define TIMER2          0x42	/* I/O port for timer channel 2 */
+-#define TIMER_MODE      0x43	/* I/O port for timer mode control */
++#define TIMER0                 0x1A0
++#define TIMER2                 0x1A4
++#define TIMER_MODE             0x1A6
+ 
+ #endif /* (CHIP == INTEL) */
+@@ -99,5 +99,5 @@
+ #if (CHIP == M68000)
+ 
+-#define K_STACK_BYTES   1024	/* how many bytes for the kernel stack */
++#define K_STACK_BYTES          2048
+ 
+ /* Sizes of memory tables. */
+--- a/src/kernel/klib88.s
++++ b/src/kernel/klib88.s
+@@ -120,13 +120,17 @@
+ 	pushf				! save flags
+ 	cli				! no interruptions
+-	inb	INT2_CTLMASK
++	mov	dx, *INT2_CTLMASK
++	inb
+ 	movb	ah, al
+-	inb	INT_CTLMASK
++	mov	dx, *INT_CTLMASK
++	inb
+ 	push	ax			! save interrupt masks
+ 	mov	ax, _irq_use		! map of in-use IRQs
+ 	and	ax, #~[1<<CLOCK_IRQ]	! there is a special clock handler
+-	outb	INT_CTLMASK		! enable all unused IRQs and vv.
++	mov	dx, *INT_CTLMASK
++	outb		! enable all unused IRQs and vv.
+ 	movb	al, ah
+-	outb	INT2_CTLMASK
++	mov	dx, *INT2_CTLMASK
++	outb
+ 
+ 	smsw	ax
+@@ -141,7 +145,9 @@
+ 
+ 	pop	ax			! restore interrupt masks
+-	outb	INT_CTLMASK
++	mov	dx, *INT_CTLMASK
++	outb
+ 	movb	al, ah
+-	outb	INT2_CTLMASK
++	mov	dx, *INT2_CTLMASK
++	outb
+ 	popf				! restore flags
+ 	pop	di
+@@ -630,13 +636,17 @@
+ 	jae	enable_8		! enable irq >= 8 at the slave 8259
+ enable_0:
+-	inb	INT_CTLMASK
++	mov	dx, *INT_CTLMASK
++	inb
+ 	andb	al, ah
+-	outb	INT_CTLMASK		! clear bit at master 8259
++	mov	dx, *INT_CTLMASK
++	outb		! clear bit at master 8259
+ 	popf
+ 	ret
+ enable_8:
+-	inb	INT2_CTLMASK
++	mov	dx, *INT2_CTLMASK
++	inb
+ 	andb	al, ah
+-	outb	INT2_CTLMASK		! clear bit at slave 8259
++	mov	dx, *INT2_CTLMASK
++	outb		! clear bit at slave 8259
+ 	popf
+ 	ret
+@@ -662,18 +672,22 @@
+ 	jae	disable_8		! disable irq >= 8 at the slave 8259
+ disable_0:
+-	inb	INT_CTLMASK
++	mov	dx, *INT_CTLMASK
++	inb
+ 	testb	al, ah
+ 	jnz	dis_already		! already disabled?
+ 	orb	al, ah
+-	outb	INT_CTLMASK		! set bit at master 8259
++	mov	dx, *INT_CTLMASK
++	outb		! set bit at master 8259
+ 	popf
+ 	mov	ax, #1			! disabled by this function
+ 	ret
+ disable_8:
+-	inb	INT2_CTLMASK
++	mov	dx, *INT2_CTLMASK
++	inb
+ 	testb	al, ah
+ 	jnz	dis_already		! already disabled?
+ 	orb	al, ah
+-	outb	INT2_CTLMASK		! set bit at slave 8259
++	mov	dx, *INT2_CTLMASK
++	outb		! set bit at slave 8259
+ 	popf
+ 	mov	ax, #1			! disabled by this function
+--- a/src/kernel/mpx88.s
++++ b/src/kernel/mpx88.s
+@@ -192,9 +192,12 @@
+ #define hwint_master(irq)	\
+ 	call	save			/* save interrupted process state */;\
+-	inb	INT_CTLMASK						    ;\
++	mov	dx, *INT_CTLMASK  ;\
++	inb						    ;\
+ 	orb	al, *[1<<irq]						    ;\
+-	outb	INT_CTLMASK		/* disable the irq		  */;\
++	mov	dx, *INT_CTLMASK  ;\
++	outb		/* disable the irq		  */;\
+ 	movb	al, *ENABLE						    ;\
+-	outb	INT_CTL			/* reenable master 8259		  */;\
++	mov	dx, *INT_CTL  ;\
++	outb			/* reenable master 8259		  */;\
+ 	sti				/* enable interrupts		  */;\
+ 	mov	ax, *irq						    ;\
+@@ -205,7 +208,9 @@
+ 	test	ax, ax			/* need to reenable irq?	  */;\
+ 	jz	0f							    ;\
+-	inb	INT_CTLMASK						    ;\
++	mov	dx, *INT_CTLMASK  ;\
++	inb						    ;\
+ 	andb	al, *~[1<<irq]						    ;\
+-	outb	INT_CTLMASK		/* enable the irq		  */;\
++	mov	dx, *INT_CTLMASK  ;\
++	outb		/* enable the irq		  */;\
+ 0:	ret				/* restart (another) process      */
+ 
+@@ -250,11 +255,15 @@
+ #define hwint_slave(irq)	\
+ 	call	save			/* save interrupted process state */;\
+-	inb	INT2_CTLMASK						    ;\
++	mov	dx, *INT2_CTLMASK  ;\
++	inb						    ;\
+ 	orb	al, *[1<<[irq-8]]					    ;\
+-	outb	INT2_CTLMASK		/* disable the irq		  */;\
++	mov	dx, *INT2_CTLMASK  ;\
++	outb		/* disable the irq		  */;\
+ 	movb	al, *ENABLE						    ;\
+-	outb	INT_CTL			/* reenable master 8259		  */;\
++	mov	dx, *INT_CTL  ;\
++	outb			/* reenable master 8259		  */;\
+ 	jmp	.+2			/* delay			  */;\
+-	outb	INT2_CTL		/* reenable slave 8259		  */;\
++	mov	dx, *INT2_CTL  ;\
++	outb		/* reenable slave 8259		  */;\
+ 	sti				/* enable interrupts		  */;\
+ 	mov	ax, *irq						    ;\
+@@ -265,7 +274,9 @@
+ 	test	ax, ax			/* need to reenable irq?	  */;\
+ 	jz	0f							    ;\
+-	inb	INT2_CTLMASK						    ;\
++	mov	dx, *INT2_CTLMASK  ;\
++	inb						    ;\
+ 	andb	al, *~[1<<[irq-8]]					    ;\
+-	outb	INT2_CTLMASK		/* enable the irq		  */;\
++	mov	dx, *INT2_CTLMASK  ;\
++	outb		/* enable the irq		  */;\
+ 0:	ret				/* restart (another) process      */
+ 
+--- a/src/kernel/table.c
++++ b/src/kernel/table.c
+@@ -38,5 +38,5 @@
+ #define SMALL_STACK	(128 * sizeof(char *))
+ 
+-#define	TTY_STACK	(3 * SMALL_STACK)
++#define TTY_STACK              (8 * SMALL_STACK)
+ #define SYN_ALRM_STACK	SMALL_STACK
+ 
+@@ -44,5 +44,5 @@
+ 
+ #if (CHIP == INTEL)
+-#define	IDLE_STACK	((3+3+4) * sizeof(char *))  /* 3 intr, 3 temps, 4 db */
++#define IDLE_STACK             SMALL_STACK
+ #else
+ #define IDLE_STACK	SMALL_STACK
+@@ -69,8 +69,8 @@
+ #define MIXER_STACK	(4 * SMALL_STACK * ENABLE_AUDIO)
+ 
+-#define	FLOP_STACK	(3 * SMALL_STACK)
++#define FLOP_STACK             (8 * SMALL_STACK)
+ #define	MEM_STACK	SMALL_STACK
+-#define	CLOCK_STACK	SMALL_STACK
+-#define	SYS_STACK	SMALL_STACK
++#define CLOCK_STACK            (2 * SMALL_STACK)
++#define SYS_STACK              (2 * SMALL_STACK)
+ #define	HARDWARE_STACK	0		/* dummy task, uses kernel stack */
+ 
+--- a/src/kernel/Makefile
++++ b/src/kernel/Makefile
+@@ -18,5 +18,5 @@
+ HEAD =	mpx.o
+ 
+-OBJS =	start.o protect.o klib.o table.o main.o proc.o \
++OBJS =	va.o start.o protect.o klib.o table.o main.o proc.o \
+ 	exception.o system.o clock.o memory.o tty.o keyboard.o \
+ 	console.o i8259.o rs232.o dmp.o misc.o driver.o \
+--- a/src/kernel/clock.c
++++ b/src/kernel/clock.c
+@@ -50,4 +50,5 @@
+ #include <minix/com.h>
+ #include "proc.h"
++#include "va.h"
+ 
+ /* Constant definitions. */
+@@ -57,10 +58,9 @@
+ /* Clock parameters. */
+ #if (CHIP == INTEL)
+-#define COUNTER_FREQ (2*TIMER_FREQ)	/* counter frequency using sqare wave*/
++#define COUNTER_FREQ TIMER_FREQ
+ #define LATCH_COUNT     0x00	/* cc00xxxx, c = channel, x = any */
+-#define SQUARE_WAVE     0x36	/* ccaammmb, a = access, m = mode, b = BCD */
+-				/*   11x11, 11 = LSB then MSB, x11 = sq wave */
++#define RATE_GENERATOR  0x34	/* PIT channel 0, LSB/MSB, mode 2 */
+ #define TIMER_COUNT ((unsigned) (TIMER_FREQ/HZ)) /* initial value for counter*/
+-#define TIMER_FREQ  1193182L	/* clock frequency for timer in PC and AT */
++#define TIMER_FREQ  1996800L	/* 3993600 / 2 */
+ 
+ #define CLOCK_ACK_BIT	0x80	/* PS/2 clock interrupt acknowledge bit */
+@@ -460,4 +460,5 @@
+   pending_ticks += ticks;
+   now = realtime + pending_ticks;
++  va_kbd_tick();
+   if (tty_timeout <= now) tty_wakeup(now);	/* possibly wake up TTY */
+ #if (CHIP != M68000)
+@@ -498,5 +499,6 @@
+ /* Initialize channel 0 of the 8253A timer to e.g. 60 Hz. */
+ 
+-  out_byte(TIMER_MODE, SQUARE_WAVE);	/* set timer to run continuously */
++  out_byte(0xFFF0, (in_byte(0xFFF0) & ~3) | 1); /* TCKS */
++  out_byte(TIMER_MODE, RATE_GENERATOR);	/* set timer to run continuously */
+   out_byte(TIMER0, TIMER_COUNT);	/* load timer low byte */
+   out_byte(TIMER0, TIMER_COUNT >> 8);	/* load timer high byte */

@@ -1,0 +1,9 @@
+# Single 2HD. Use the running MINIX clock and keep /usr on the root device.
+umask 022
+PATH=/bin:/usr/bin
+export PATH
+. /etc/profile
+echo 'PC-88VA 2HD root on /dev/fd0'
+printroot >/etc/mtab
+>/etc/utmp
+update &

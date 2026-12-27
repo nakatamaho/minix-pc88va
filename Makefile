@@ -16,3 +16,8 @@ probe: reference
 test-loader: probe
 	python3 tools/va/test_loader.py
 	python3 tools/va/test_loader.py --handoff
+
+.PHONY: va
+va:
+	tools/cross/build.sh va
+	python3 tools/va/system.py

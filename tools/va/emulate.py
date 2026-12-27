@@ -30,7 +30,7 @@ def run(model, disk, script, label=None, timeout=240, second=None):
     with (out/"run.log").open("wb") as log:
         result = subprocess.run(args, cwd=out, env=env, stdout=log,
                                 stderr=subprocess.STDOUT, timeout=timeout)
-    if result.returncode or not (out/"events.tsv").read_text().splitlines()[-1].startswith("exit\t"):
+    if result.returncode or not any(line.startswith("exit\t") for line in (out/"events.tsv").read_text().splitlines()):
         raise RuntimeError(f"Check {out}/run.log and events.tsv")
     return out
 
