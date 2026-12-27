@@ -270,3 +270,12 @@
 +  tp->tty_winsize = winsize_defaults;
    tp->tty_termios = termios_defaults;
    tp->tty_icancel = tp->tty_ocancel = tp->tty_ioctl = tp->tty_close =
+--- a/src/fs/mount.c
++++ b/src/fs/mount.c
+@@ -62,5 +62,5 @@
+   task = dmap[major].dmap_task;		/* device task nr */
+   (*dmap[major].dmap_open)(task, &dev_mess);
+-  if (dev_mess.REP_STATUS != OK) return(EINVAL);
++  if (dev_mess.REP_STATUS != OK) return(dev_mess.REP_STATUS);
+ 
+   /* Fill in the super block. */

@@ -7,6 +7,7 @@
 
 _PROTOTYPE( void va_put, (int ch) );
 _PROTOTYPE( void va_fd_init, (void) );
+_PROTOTYPE( int va_fd_open, (unsigned drive, int writing) );
 _PROTOTYPE( int va_fd_transfer, (unsigned drive, unsigned write,
                                 unsigned lba, unsigned count) );
 _PROTOTYPE( void va_fd_cleanup, (void) );

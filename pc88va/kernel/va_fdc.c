@@ -182,15 +182,9 @@ PRIVATE int transfer(unsigned drive, unsigned write, unsigned lba,
   return OK;
 }
 
-PUBLIC int va_fd_transfer(unsigned drive, unsigned write, unsigned lba,
-			unsigned count)
+PRIVATE void start_motor(unsigned drive)
 {
-  int tries, r;
   unsigned motor = 1 << drive;
-  static unsigned char specify[3] = { 3, 0xDF, 0x30 };
-
-  if (lba >= VA_BLOCKS || count == 0 || count > VA_SPT - (lba % VA_SPT))
-	return EINVAL;
 
   /* Cancel pending motor-off before touching the controller. */
   clock_mess(0, va_fd_stop);
@@ -200,6 +194,34 @@ PUBLIC int va_fd_transfer(unsigned drive, unsigned write, unsigned lba,
 	fd_delay(HZ * 6 / 10);
 	cylinder[drive] = -1;
   }
+}
+
+/* Report missing media and the write-protect tab before FS modifies the
+ * superblock or lets a process put dirty blocks in its cache.
+ */
+PUBLIC int va_fd_open(unsigned drive, int writing)
+{
+  unsigned char sense[2], st3;
+
+  start_motor(drive);
+  sense[0] = 4;             /* sense drive status */
+  sense[1] = drive;
+  if (command(sense, 2, 0) != OK || result(&st3, 1) != OK) return EIO;
+  if (!(st3 & 0x20)) return ENXIO;
+  if (writing && (st3 & 0x40)) return EROFS;
+  return OK;
+}
+
+PUBLIC int va_fd_transfer(unsigned drive, unsigned write, unsigned lba,
+			unsigned count)
+{
+  int tries, r;
+  static unsigned char specify[3] = { 3, 0xDF, 0x30 };
+
+  if (lba >= VA_BLOCKS || count == 0 || count > VA_SPT - (lba % VA_SPT))
+	return EINVAL;
+
+  start_motor(drive);
   for (tries = 0; tries < 3; tries++) {
 	if (cylinder[drive] < 0 && command(specify, 3, 0) != OK) return EIO;
 	r = transfer(drive, write, lba, count);

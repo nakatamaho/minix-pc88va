@@ -31,7 +31,7 @@ PRIVATE struct device *fd_prepare(int minor)
 PRIVATE int fd_open(struct driver *dp, message *mp)
 {
   if (fd_prepare(mp->DEVICE) == NIL_DEV) return ENXIO;
-  return OK;
+  return va_fd_open(drive, mp->COUNT & W_BIT);
 }
 
 PRIVATE void fd_geometry(struct partition *p)
