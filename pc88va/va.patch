@@ -45,13 +45,19 @@
 +#define BIOS_IRQ8_VEC          0x10
  #define IRQ0_VECTOR     0x28	/* more or less arbitrary, but > SYS_VECTOR */
  #define IRQ8_VECTOR     0x30 	/* together for simplicity */
-@@ -57,5 +57,5 @@
+@@ -57,10 +57,10 @@
  #define CLOCK_IRQ          0
  #define KEYBOARD_IRQ       1
 -#define CASCADE_IRQ        2	/* cascade enable for 2nd AT controller */
 +#define CASCADE_IRQ            7
  #define ETHER_IRQ          3	/* default ethernet interrupt vector */
  #define SECONDARY_IRQ      3	/* RS232 interrupt vector for port 2 */
+ #define RS232_IRQ          4	/* RS232 interrupt vector for port 1 */
+ #define XT_WINI_IRQ        5	/* xt winchester */
+-#define FLOPPY_IRQ         6	/* floppy disk */
++#define FLOPPY_IRQ             11
+ #define PRINTER_IRQ        7
+ #define AT_WINI_IRQ       14	/* at winchester */
 @@ -77,8 +77,8 @@
  
  /* 8259A interrupt controller ports. */
@@ -76,50 +82,9 @@
 +#define TIMER_MODE             0x1A6
  
  #endif /* (CHIP == INTEL) */
-@@ -99,5 +99,5 @@
- #if (CHIP == M68000)
- 
--#define K_STACK_BYTES   1024	/* how many bytes for the kernel stack */
-+#define K_STACK_BYTES          2048
- 
- /* Sizes of memory tables. */
 --- a/src/kernel/klib88.s
 +++ b/src/kernel/klib88.s
-@@ -120,13 +120,17 @@
- 	pushf				! save flags
- 	cli				! no interruptions
--	inb	INT2_CTLMASK
-+	mov	dx, *INT2_CTLMASK
-+	inb
- 	movb	ah, al
--	inb	INT_CTLMASK
-+	mov	dx, *INT_CTLMASK
-+	inb
- 	push	ax			! save interrupt masks
- 	mov	ax, _irq_use		! map of in-use IRQs
- 	and	ax, #~[1<<CLOCK_IRQ]	! there is a special clock handler
--	outb	INT_CTLMASK		! enable all unused IRQs and vv.
-+	mov	dx, *INT_CTLMASK
-+	outb		! enable all unused IRQs and vv.
- 	movb	al, ah
--	outb	INT2_CTLMASK
-+	mov	dx, *INT2_CTLMASK
-+	outb
- 
- 	smsw	ax
-@@ -141,7 +145,9 @@
- 
- 	pop	ax			! restore interrupt masks
--	outb	INT_CTLMASK
-+	mov	dx, *INT_CTLMASK
-+	outb
- 	movb	al, ah
--	outb	INT2_CTLMASK
-+	mov	dx, *INT2_CTLMASK
-+	outb
- 	popf				! restore flags
- 	pop	di
-@@ -630,13 +636,17 @@
+@@ -630,13 +630,15 @@
  	jae	enable_8		! enable irq >= 8 at the slave 8259
  enable_0:
 -	inb	INT_CTLMASK
@@ -127,7 +92,6 @@
 +	inb
  	andb	al, ah
 -	outb	INT_CTLMASK		! clear bit at master 8259
-+	mov	dx, *INT_CTLMASK
 +	outb		! clear bit at master 8259
  	popf
  	ret
@@ -137,11 +101,10 @@
 +	inb
  	andb	al, ah
 -	outb	INT2_CTLMASK		! clear bit at slave 8259
-+	mov	dx, *INT2_CTLMASK
 +	outb		! clear bit at slave 8259
  	popf
  	ret
-@@ -662,18 +672,22 @@
+@@ -662,18 +664,20 @@
  	jae	disable_8		! disable irq >= 8 at the slave 8259
  disable_0:
 -	inb	INT_CTLMASK
@@ -151,7 +114,6 @@
  	jnz	dis_already		! already disabled?
  	orb	al, ah
 -	outb	INT_CTLMASK		! set bit at master 8259
-+	mov	dx, *INT_CTLMASK
 +	outb		! set bit at master 8259
  	popf
  	mov	ax, #1			! disabled by this function
@@ -164,13 +126,12 @@
  	jnz	dis_already		! already disabled?
  	orb	al, ah
 -	outb	INT2_CTLMASK		! set bit at slave 8259
-+	mov	dx, *INT2_CTLMASK
 +	outb		! set bit at slave 8259
  	popf
  	mov	ax, #1			! disabled by this function
 --- a/src/kernel/mpx88.s
 +++ b/src/kernel/mpx88.s
-@@ -192,9 +192,12 @@
+@@ -192,9 +192,11 @@
  #define hwint_master(irq)	\
  	call	save			/* save interrupted process state */;\
 -	inb	INT_CTLMASK						    ;\
@@ -178,7 +139,6 @@
 +	inb						    ;\
  	orb	al, *[1<<irq]						    ;\
 -	outb	INT_CTLMASK		/* disable the irq		  */;\
-+	mov	dx, *INT_CTLMASK  ;\
 +	outb		/* disable the irq		  */;\
  	movb	al, *ENABLE						    ;\
 -	outb	INT_CTL			/* reenable master 8259		  */;\
@@ -186,7 +146,7 @@
 +	outb			/* reenable master 8259		  */;\
  	sti				/* enable interrupts		  */;\
  	mov	ax, *irq						    ;\
-@@ -205,7 +208,9 @@
+@@ -205,7 +207,8 @@
  	test	ax, ax			/* need to reenable irq?	  */;\
  	jz	0f							    ;\
 -	inb	INT_CTLMASK						    ;\
@@ -194,11 +154,10 @@
 +	inb						    ;\
  	andb	al, *~[1<<irq]						    ;\
 -	outb	INT_CTLMASK		/* enable the irq		  */;\
-+	mov	dx, *INT_CTLMASK  ;\
 +	outb		/* enable the irq		  */;\
  0:	ret				/* restart (another) process      */
  
-@@ -250,11 +255,15 @@
+@@ -250,11 +253,14 @@
  #define hwint_slave(irq)	\
  	call	save			/* save interrupted process state */;\
 -	inb	INT2_CTLMASK						    ;\
@@ -206,7 +165,6 @@
 +	inb						    ;\
  	orb	al, *[1<<[irq-8]]					    ;\
 -	outb	INT2_CTLMASK		/* disable the irq		  */;\
-+	mov	dx, *INT2_CTLMASK  ;\
 +	outb		/* disable the irq		  */;\
  	movb	al, *ENABLE						    ;\
 -	outb	INT_CTL			/* reenable master 8259		  */;\
@@ -218,7 +176,7 @@
 +	outb		/* reenable slave 8259		  */;\
  	sti				/* enable interrupts		  */;\
  	mov	ax, *irq						    ;\
-@@ -265,7 +274,9 @@
+@@ -265,7 +271,8 @@
  	test	ax, ax			/* need to reenable irq?	  */;\
  	jz	0f							    ;\
 -	inb	INT2_CTLMASK						    ;\
@@ -226,7 +184,6 @@
 +	inb						    ;\
  	andb	al, *~[1<<[irq-8]]					    ;\
 -	outb	INT2_CTLMASK		/* enable the irq		  */;\
-+	mov	dx, *INT2_CTLMASK  ;\
 +	outb		/* enable the irq		  */;\
  0:	ret				/* restart (another) process      */
  
@@ -264,9 +221,16 @@
  HEAD =	mpx.o
  
 -OBJS =	start.o protect.o klib.o table.o main.o proc.o \
-+OBJS =	va.o start.o protect.o klib.o table.o main.o proc.o \
++OBJS =	va.o va_fdc.o start.o protect.o klib.o table.o main.o proc.o \
  	exception.o system.o clock.o memory.o tty.o keyboard.o \
  	console.o i8259.o rs232.o dmp.o misc.o driver.o \
+@@ -81,4 +81,6 @@
+ drvlib.o:	$a $d $(dl)
+ 
++console.o keyboard.o floppy.o va_fdc.o: va.h
++va_fdc.o: $a $d
+ floppy.o:	$a $d $(dl)
+ floppy.o:	$b/diskparm.h
 --- a/src/kernel/clock.c
 +++ b/src/kernel/clock.c
 @@ -57,10 +57,9 @@

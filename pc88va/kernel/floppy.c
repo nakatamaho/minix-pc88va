@@ -1,4 +1,4 @@
-/* PC-88VA 2HD. Use the ROM's FDC service for real-mode DMA and IRQ waits.
+/* PC-88VA 2HD. Logical byte ranges over the VA controller in va_fdc.c.
  * The generic MINIX driver supplies a DMA-safe two-sector (1024 byte) buffer.
  */
 #include "kernel.h"
@@ -29,7 +29,6 @@ PRIVATE struct device *fd_prepare(int minor)
 PRIVATE int fd_open(struct driver *dp, message *mp)
 {
   if (fd_prepare(mp->DEVICE) == NIL_DEV) return ENXIO;
-  if (va_disk(0x0a23, 0, drive << 8, 0, 0)) return EIO;
   return OK;
 }
 
@@ -46,23 +45,12 @@ PRIVATE int fd_ioctl(struct driver *dp, message *mp)
   return do_diocntl(dp, mp);
 }
 
-PRIVATE int sector(unsigned op, unsigned lba)
-{
-  unsigned track = lba / NSEC;
-  int tries;
-
-  for (tries = 0; tries < 3; tries++) {
-	if (!va_disk(op, (track / 2 << 8) | (track & 1), (drive << 8) | track,
-		(((lba % NSEC) + 1) << 8) | 3, (unsigned) tmp_buf)) return OK;
-  }
-  return EIO;
-}
-
 PRIVATE int fd_schedule(int proc_nr, struct iorequest_s *req)
 {
   phys_bytes user;
   unsigned long pos = req->io_position;
   unsigned lba, off, n;
+  int r;
   int op = req->io_request & ~OPTIONAL_IO;
 
   if ((op != DEV_READ && op != DEV_WRITE) || req->io_nbytes <= 0)
@@ -76,11 +64,13 @@ PRIVATE int fd_schedule(int proc_nr, struct iorequest_s *req)
 	n = SECSIZE - off;
 	if (n > req->io_nbytes) n = req->io_nbytes;
 	if (op == DEV_READ || n < SECSIZE) {
-		if (sector(0x8101, lba) != OK) return req->io_nbytes = EIO;
+		r = va_fd_sector(drive, 0, lba);
+		if (r != OK) return req->io_nbytes = r;
 	}
 	if (op == DEV_WRITE) {
 		phys_copy(user, tmp_phys + off, (phys_bytes) n);
-		if (sector(0x8201, lba) != OK) return req->io_nbytes = EIO;
+		r = va_fd_sector(drive, 1, lba);
+		if (r != OK) return req->io_nbytes = r;
 	} else {
 		phys_copy(tmp_phys + off, user, (phys_bytes) n);
 	}
@@ -93,10 +83,11 @@ PRIVATE int fd_schedule(int proc_nr, struct iorequest_s *req)
 
 PRIVATE struct driver va_floppy = {
   no_name, fd_open, do_nop, fd_ioctl, fd_prepare, fd_schedule, nop_finish,
-  nop_cleanup, fd_geometry
+  va_fd_cleanup, fd_geometry
 };
 
 PUBLIC void floppy_task()
 {
+  va_fd_init();
   driver_task(&va_floppy);
 }

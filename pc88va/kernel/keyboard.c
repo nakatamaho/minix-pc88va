@@ -101,6 +101,7 @@ phys_bytes user_phys;
 PUBLIC void wreboot(how)
 int how;
 {
+  va_fd_stop();
   printf("\nPC-88VA halted.\n");
   va_halt();
 }
