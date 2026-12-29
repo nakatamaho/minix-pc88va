@@ -7,7 +7,8 @@
 #include "driver.h"
 
 _PROTOTYPE(void vatty, (int c));
-_PROTOTYPE(void vashift, (void));
+_PROTOTYPE(void vashift, (unsigned src, unsigned dst, unsigned count));
+_PROTOTYPE(void vafill, (unsigned off, unsigned word, unsigned count));
 extern volatile unsigned vastage;
 _PROTOTYPE(unsigned gflags, (void));
 _PROTOTYPE(void gread, (void));
@@ -167,9 +168,15 @@ PUBLIC void gtest(int c)
   if (c == 29) {
 	/* Restore the saved screen after timing 128 complete scrolls. */
 	start = get_uptime();
-	for (i = 0; i < 128; ++i) vashift();
+	for (i = 0; i < 128; ++i) {
+		vashift(160, 0, 1520);
+		vashift(0x80a0, 0x8000, 1520);
+		vafill(3040, 32, 80);
+		vafill(0x8000+3040, 0x70, 80);
+	}
 	shtime = (unsigned) (get_uptime() - start);
 	phys_copy(vir2phys(screen), 0xa0000L, 3200L);
+	phys_copy(vir2phys(screen+1600), 0xa8000L, 3200L);
   }
   fail = enter();
   if (!fail && c == 29) {

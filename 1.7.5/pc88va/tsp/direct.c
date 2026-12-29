@@ -7,7 +7,7 @@
 #define READY 0x4000
 
 _PROTOTYPE(void vafill, (unsigned off, unsigned word, unsigned count));
-_PROTOTYPE(void vashift, (void));
+_PROTOTYPE(void vashift, (unsigned src, unsigned dst, unsigned count));
 
 PUBLIC volatile unsigned vastage, vastat, vacmd;
 PRIVATE unsigned row, column;
@@ -103,10 +103,145 @@ PUBLIC unsigned vacol(void)
   return column;
 }
 
+/* Mode 1 uses bits 7..4 for foreground, bit 2 for reverse and bit 1
+ * for blink. Use reverse for underline on this display. */
+PRIVATE unsigned attr = 0x70;
+PRIVATE unsigned state, arg[8], index_arg;
+
+PRIVATE void cursor(void)
+{
+  vafill(0x7ef8, 0x800 + 10*row, 1);
+  vafill(0x7efa, 0x400 + 8*column, 1);
+}
+
+PRIVATE void blank(unsigned pos, unsigned count)
+{
+  vafill(2*pos, ' ', count);
+  vafill(0x8000 + 2*pos, attr, count);
+}
+
+/* All offsets here are cells. Copy backwards in forward-safe chunks
+ * on insertion. The assembly bounds the time spent in the TVRAM map. */
+PRIVATE void move(unsigned src, unsigned dst, unsigned count)
+{
+  unsigned n, off;
+
+  while (count) {
+	n = count;
+	if (dst > src && n > dst-src) n = dst-src;
+	count -= n;
+	off = dst > src ? count : 0;
+	vashift(2*(src+off), 2*(dst+off), n);
+	vashift(0x8000+2*(src+off), 0x8000+2*(dst+off), n);
+  }
+}
+
+PRIVATE unsigned limit(unsigned value, unsigned max)
+{
+  return value > max ? max : value;
+}
+
+PRIVATE void csi(int c)
+{
+  unsigned n = arg[0] ? arg[0] : 1;
+  unsigned pos = 80*row + column;
+  unsigned end, begin, i;
+
+  switch (c) {
+  case 'H': case 'f':
+	row = limit(n-1, 19);
+	column = arg[1] ? limit(arg[1]-1, 79) : 0;
+	break;
+  case 'A': row -= limit(n, row); break;
+  case 'B': row = limit(row+n, 19); break;
+  case 'C': column = limit(column+n, 79); break;
+  case 'D': column -= limit(n, column); break;
+  case 'J': case 'K':
+	begin = c == 'J' ? 0 : 80*row;
+	end = c == 'J' ? 1600 : begin+80;
+	if (!arg[0]) blank(pos, end-pos);
+	if (arg[0] == 1) blank(begin, pos+1-begin);
+	if (arg[0] == 2) blank(begin, end-begin);
+	break;
+  case 'L': case 'M': case '@': case 'P':
+	if (c == 'L' || c == 'M') {
+		pos = 80*row;
+		end = 1600;
+		n = 80*limit(n, 20-row);
+	} else {
+		end = 80*(row+1);
+		n = limit(n, end-pos);
+	}
+	if (c == 'L' || c == '@') {
+		move(pos, pos+n, end-pos-n);
+		blank(pos, n);
+	} else {
+		move(pos+n, pos, end-pos-n);
+		blank(end-n, n);
+	}
+	break;
+  case 'm':
+	for (i = 0; i <= index_arg; ++i) {
+		switch (arg[i]) {
+		case 0: attr = 0x70; break;
+		case 1: attr |= 0x80; break;
+		case 4: case 7: attr |= 4; break;
+		case 5: attr |= 2; break;
+		case 22: attr &= ~0x80; break;
+		case 24: case 27: attr &= ~4; break;
+		case 25: attr &= ~2; break;
+		}
+	}
+	break;
+  }
+}
+
+/* Preserve partial ESC/CSI sequences across writes. Discard unsupported
+ * parameters through the final byte. Cap numbers before multiplying. */
+PRIVATE int escape(int c)
+{
+  if (c == 27) {
+	state = 1;
+	return 1;
+  }
+  if (!state) return 0;
+  if (c < 32 || c >= 127) {
+	state = 0;
+	return 0;
+  }
+  if (state == 1) {
+	state = 0;
+	if (c == '[') {
+		state = 2;
+		index_arg = arg[0] = arg[1] = 0;
+	} else if (c == 'M') {
+		if (row) --row;
+		else {
+			move(0, 80, 1520);
+			blank(0, 80);
+		}
+		cursor();
+	}
+  } else if (c >= 64) {
+	if (state == 2) {
+		csi(c);
+		cursor();
+	}
+	state = 0;
+  } else if (state == 2) {
+	if (c >= '0' && c <= '9')
+		arg[index_arg] = limit(arg[index_arg]*10 + c-'0', 999);
+	else if (c == ';' && index_arg < 7) arg[++index_arg] = 0;
+	else state = 3;
+  }
+  return 1;
+}
+
 PUBLIC void vatty(int c)
 {
   if (vastage & FAILED) return;
   if (!vastage && !initialize()) return;
+  if (escape(c)) return;
   switch (c) {
 #ifdef G_TEST
   case 29: case 30: gtest(c); return;
@@ -126,6 +261,7 @@ PUBLIC void vatty(int c)
   default:
 	if (c < ' ' || c == 127) return;
 	vafill(160*row + 2*column, c & 255, 1);
+	vafill(0x8000 + 160*row + 2*column, attr, 1);
 	++column;
   }
   if (column >= 80) {
@@ -133,14 +269,13 @@ PUBLIC void vatty(int c)
 	++row;
   }
   if (row >= 20) {
-	vashift();
+	move(80, 0, 1520);
+	blank(1520, 80);
 #ifdef G_TEST
 	gsample();
 	if (vastage & FAILED) return;
 #endif
 	row = 19;
   }
-  /* The sprite uses double-height rasters, so one row is ten units. */
-  vafill(0x7ef8, 0x800 + 10*row, 1);
-  vafill(0x7efa, 0x400 + 8*column, 1);
+  cursor();
 }

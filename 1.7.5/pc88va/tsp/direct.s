@@ -45,29 +45,25 @@ _vafill:
 	pop	bp
 	ret
 
-! Forward copy to the lower overlapping range, then blank the last row.
-! All attributes are the same fixed word, so only characters move.
+! vashift(source byte offset, destination byte offset, word count).
+! The caller splits rightward moves into nonoverlapping ranges.
 _vashift:
+	push	bp
+	mov	bp, sp
 	push	si
 	push	di
-	push	ds
 	push	es
 	mov	ax, #0xa000
-	mov	ds, ax
 	mov	es, ax
-	mov	si, #160
-	xor	di, di
-	mov	cx, #1520
+	mov	si, 4(bp)
+	mov	di, 6(bp)
+	mov	cx, 8(bp)
 	rep
-	movs
-	mov	ax, #32
-	mov	cx, #80
-	rep
-	stos
+   eseg movs
 	pop	es
-	pop	ds
 	pop	di
 	pop	si
+	pop	bp
 	ret
 
 _va_halt:

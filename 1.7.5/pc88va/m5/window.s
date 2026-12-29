@@ -78,15 +78,19 @@ fill_chunk:
 	pop	bp
 	ret
 
+! vashift(source byte offset, destination byte offset, word count).
+! The caller splits rightward moves into nonoverlapping ranges.
 _vashift:
+	push	bp
+	mov	bp, sp
 	push	si
 	push	di
 	push	es
 	mov	ax, #0xa000
 	mov	es, ax
-	mov	si, #160
-	xor	di, di
-	mov	bx, #1520
+	mov	si, 4(bp)
+	mov	di, 6(bp)
+	mov	bx, 8(bp)
 shift_loop:
 	mov	cx, #32
 	cmp	bx, cx
@@ -105,11 +109,7 @@ shift_chunk:
 	pop	es
 	pop	di
 	pop	si
-	push	#80
-	push	#32
-	push	#3040
-	call	_vafill
-	add	sp, #6
+	pop	bp
 	ret
 
 _m5done:
