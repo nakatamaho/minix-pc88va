@@ -1,0 +1,139 @@
+--- a/cpu/upd9002/upd9002_core.c
++++ b/cpu/upd9002/upd9002_core.c
+@@ -309,9 +309,110 @@
+ int minix_observing;
+ static unsigned last_target[2][256];
+ 
++/* Supplemental debug measurements for the disposable i86 experiment.
++ * Snapshot IF at instruction boundaries. Use modulo-2^32 differences.
++ * Times include interrupt service and scheduling while a frame is live.
++ */
++typedef struct {
++    const char *key;
++    unsigned entry, count, active, ss, sp, longest, max_off, off_now;
++    unsigned long long total, off;
++    UINT32 start;
++} MinixSpan;
++
++static MinixSpan spans[] = {
++    { .key = "MINIX_VA_PUT" }, { .key = "MINIX_VASHIFT" },
++    { .key = "MINIX_GCOPY" }
++};
++static unsigned global_max_off, global_off_now, previous_off;
++static unsigned map_count, map_start, mapped, map_max, map_off, map_max_off;
++static unsigned long long map_total;
++static UINT32 sample_time;
++
++static void timing_init(void) {
++    unsigned i;
++    sample_time = upd9002_now();
++    for (i = 0; i < sizeof(spans)/sizeof(spans[0]); ++i) {
++        const char *v = getenv(spans[i].key);
++        char *end = NULL;
++        unsigned long addr = v ? strtoul(v, &end, 16) : 65536;
++        spans[i].entry = v && *v && end && !*end && addr < 65536 ? (unsigned)addr : 65536;
++    }
++}
++
++static void timing_sample(void) {
++    UINT32 now = upd9002_now();
++    unsigned ticks = now - sample_time;
++    unsigned i;
++    sample_time = now;
++    global_off_now = previous_off ? global_off_now + ticks : 0;
++    if (global_off_now > global_max_off) global_max_off = global_off_now;
++    if (mapped) {
++        map_off = previous_off ? map_off + ticks : 0;
++        if (map_off > map_max_off) map_max_off = map_off;
++    }
++    for (i = 0; i < sizeof(spans)/sizeof(spans[0]); ++i) {
++        MinixSpan *s = &spans[i];
++        if (s->active) {
++            s->off_now = previous_off ? s->off_now + ticks : 0;
++            if (previous_off) s->off += ticks;
++            if (s->off_now > s->max_off) s->max_off = s->off_now;
++            /* ACK near return restores the caller's SS:SP above the return word. */
++            if (UPD9002_CS == 0x1400 && s->ss == UPD9002_SS &&
++                (UINT16)(s->sp + 2) == UPD9002_SP) {
++                unsigned elapsed = now - s->start;
++                s->active = 0;
++                s->count++;
++                s->total += elapsed;
++                if (elapsed > s->longest) s->longest = elapsed;
++            }
++        }
++        if (!s->active && UPD9002_CS == 0x1400 && UPD9002_IP == s->entry) {
++            s->active = 1;
++            s->off_now = 0;
++            s->start = now;
++            s->ss = UPD9002_SS;
++            s->sp = UPD9002_SP;
++        }
++    }
++    previous_off = !(UPD9002_FLAG & I_FLAG);
++}
++
++void minix_map(unsigned old, unsigned value) {
++    unsigned now;
++    if (!observe) return;
++    now = upd9002_now();
++    ++map_count;
++    fprintf(observe, "bank step=%llu clock=%u pc=%04x:%04x old=%02x new=%02x if=%d\n",
++            steps, now, last_cs, last_ip, old, value, !!(UPD9002_FLAG & I_FLAG));
++    if (mapped && (value & 15) != 4) {
++        unsigned elapsed = now - map_start;
++        map_total += elapsed;
++        if (elapsed > map_max) map_max = elapsed;
++        mapped = 0;
++    } else if (!mapped && (value & 15) == 4) {
++        map_start = now;
++        map_off = 0;
++        mapped = 1;
++    }
++}
++
++static void timing_finish(void) {
++    unsigned i;
++    for (i = 0; i < sizeof(spans)/sizeof(spans[0]); ++i) {
++        MinixSpan *s = &spans[i];
++        if (s->entry > 65535) continue;
++        fprintf(observe, "timing %s ip=%04x count=%u total=%llu max=%u off=%llu max_off=%u open=%u\n",
++                s->key, s->entry, s->count, s->total, s->longest, s->off, s->max_off, s->active);
++    }
++    fprintf(observe, "timing global_max_off=%u bank_writes=%u bank4_clocks=%llu bank4_max=%u bank4_max_off=%u bank4_open=%u\n",
++            global_max_off, map_count, map_total, map_max, map_max_off, mapped);
++}
++
+ static void minix_finish(void) {
+     unsigned j, v;
+     if (!observe) return;
++    timing_finish();
+     for (j = 0; j < 2; j++) {
+         for (v = 0; v < 256; v++) {
+             if (vectors[j][v]) {
+@@ -345,11 +446,13 @@
+         if (!observe) { perror("minix-observe.log"); exit(1); }
+         atexit(minix_finish);
+         minix_observing = 1;
++        timing_init();
+         forced_busy = minix_option("MINIX_BUSY");
+         fprintf(observe, "start 1400:0000 perturb=%d busy=%d\n",
+             minix_option("MINIX_PERTURB"), forced_busy);
+         if (minix_option("MINIX_PERTURB")) minix_perturb();
+     }
++    timing_sample();
+     ++steps;
+     rom = ((CS_BASE + UPD9002_IP) & 0xfffff) >= 0xe0000;
+     rom_steps += rom;
+--- a/io/memctrlva.c
++++ b/io/memctrlva.c
+@@ -219,7 +219,9 @@
+ 	(void)port;
+ }
+ 
++extern void minix_map(unsigned old, unsigned value);
+ static void IOOUTCALL memctrlva_o153(UINT port, REG8 dat) {
++	minix_map((memoryva.sysm_bank & 15) | gactrlva.gmsp | (memoryva_88_mode ? 0 : 0x40), dat);
+ 	if ((dat & 0x0f) == 0x0f)
+ 		TRACEOUT(("memctrlva: out %x %x %.4x:%.4x", port, dat, CPU_CS, CPU_IP));
+ 	memoryva.sysm_bank = dat & 0x0f;

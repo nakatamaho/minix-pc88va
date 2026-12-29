@@ -59,12 +59,15 @@ def filesystem(cross=CROSS, *, sasi=False):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--tsp-direct"]:
+    if sys.argv[1:] in (["--graphics"], ["--alias"]):
+        OUT = BASE/("build/va-"+sys.argv[1][2:])
+        CROSS = OUT/"cross"
+    elif sys.argv[1:] == ["--tsp-direct"]:
         OUT = BASE/"build/va-direct"
         CROSS = OUT/"cross"
     elif sys.argv[1:] == ["--tsp-probe"]:
         OUT = BASE/"build/va-probe"
         CROSS = OUT/"cross"
     elif sys.argv[1:]:
-        raise SystemExit("Usage: system.py [--tsp-probe|--tsp-direct]")
+        raise SystemExit("Usage: system.py [--tsp-probe|--tsp-direct|--graphics|--alias]")
     build((CROSS/"image").read_bytes(), OUT/"minix", filesystem(CROSS))

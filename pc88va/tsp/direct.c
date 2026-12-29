@@ -93,6 +93,11 @@ PRIVATE int initialize(void)
   return 1;
 }
 
+#ifdef G_TEST
+_PROTOTYPE(void gtest, (int c));
+_PROTOTYPE(void gsample, (void));
+#endif
+
 PUBLIC unsigned vacol(void)
 {
   return column;
@@ -103,6 +108,9 @@ PUBLIC void vatty(int c)
   if (vastage & FAILED) return;
   if (!vastage && !initialize()) return;
   switch (c) {
+#ifdef G_TEST
+  case 29: case 30: gtest(c); return;
+#endif
   case '\r': column = 0; break;
   case '\n': ++row; break;
   case '\b':
@@ -126,6 +134,10 @@ PUBLIC void vatty(int c)
   }
   if (row >= 20) {
 	vashift();
+#ifdef G_TEST
+	gsample();
+	if (vastage & FAILED) return;
+#endif
 	row = 19;
   }
   /* The sprite uses double-height rasters, so one row is ten units. */

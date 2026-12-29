@@ -62,3 +62,8 @@ va-tsp-direct:
 .PHONY: test-va-tsp-direct
 test-va-tsp-direct: va-tsp-direct
 	python3 tools/va/test_tsp_direct.py
+
+.PHONY: va-graphics va-alias
+va-graphics va-alias:
+	tools/cross/build.sh $@
+	python3 tools/va/system.py --$(patsubst va-%,%,$@)
