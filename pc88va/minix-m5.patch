@@ -1,0 +1,329 @@
+--- a/cpu/upd9002/dmap.c
++++ b/cpu/upd9002/dmap.c
+@@ -5,6 +5,8 @@
+ #include "dmap.h"
+ #include "memoryva.h"
+ 
++extern void minix_dma(unsigned addr, unsigned channel, unsigned dma_bank);
++
+ void upd9002_dmap(void) {
+ 	DMACH ch;
+ 	REG8 bit;
+@@ -34,12 +36,14 @@
+ 				case 0x04: // port->mem
+ 					dat = ch->proc.inproc();
+ 					memoryva.dma_access = 0x80;
++					minix_dma(ch->adrs.d, ch - dmac.dmach, memoryva.dma_sysm_bank);
+ 					upd9002_memorywrite(ch->adrs.d, dat);
+ 					memoryva.dma_access = 0x00;
+ 					break;
+ 
+ 				default:
+ 					memoryva.dma_access = 0x80;
++					minix_dma(ch->adrs.d, ch - dmac.dmach, memoryva.dma_sysm_bank);
+ 					dat = upd9002_memoryread(ch->adrs.d);
+ 					memoryva.dma_access = 0x00;
+ 					ch->proc.outproc(dat);
+--- a/cpu/upd9002/upd9002_core.c
++++ b/cpu/upd9002/upd9002_core.c
+@@ -309,6 +309,161 @@
+ int minix_observing;
+ static unsigned last_target[2][256];
+ 
++/* Optional M5 instrumentation. Observe decoder callbacks, never re-read RAM. */
++extern unsigned minix_bank(void);
++typedef unsigned long long M5Count;
++typedef struct {
++    M5Count first, last, fetch, irq, sys, irq_frames, sys_frames;
++} M5Segment;
++static M5Segment m5seg[2][65536];
++static M5Count kernel_read[65536], kernel_write[65536];
++static unsigned m5, stage, done_ip, fail_ip, failed, bank, armed, tv_start, tv_max, tv_open;
++static unsigned bad_bank, bad_if, events[2][3], tv_irq, tv_int, tv_fetch, windows;
++static M5Count tv_total, tv_steps, dma, dma_tv, dma_high, dma_high_tv, bad_fetch, good_fetch;
++static unsigned opcode_read, frame_bytes, frame_active;
++static M5Count *frame_count;
++
++static unsigned m5_arg(const char *key) {
++    char *end;
++    const char *v = getenv(key);
++    unsigned long n;
++    if (!v) return 65536;
++    n = strtoul(v, &end, 16);
++    return *v && !*end && n < 65536 ? (unsigned)n : 65536;
++}
++
++static int m5_high(unsigned addr) {
++    return addr >= 0xa0000 && addr < 0xe0000;
++}
++
++static void m5_map(unsigned old, unsigned value, UINT32 now) {
++    if (armed) {
++        if (old != bank || (value != 0x44 && value != 0x41)) bad_bank++;
++        if ((bank == 0x41 || value == 0x41) && (UPD9002_FLAG & I_FLAG)) bad_if++;
++        if (tv_open && value != 0x41) {
++            unsigned ticks = now - tv_start;
++            if (ticks > tv_max) tv_max = ticks;
++            tv_total += ticks;
++            tv_open = 0;
++        }
++        if (!tv_open && value == 0x41) {
++            windows++;
++            tv_start = now;
++            tv_open = 1;
++        }
++    } else if (value == 0x44) {
++        fprintf(observe, "m5armed step=%llu pc=%04x:%04x if=%u\n",
++                steps, last_cs, last_ip, !!(UPD9002_FLAG & I_FLAG));
++        armed = 1;
++    }
++    bank = value;
++}
++
++void minix_dma(unsigned addr, unsigned channel, unsigned dma_bank) {
++    unsigned high;
++    if (!m5) return;
++    addr &= 0xfffff;
++    high = m5_high(addr);
++    dma++;
++    dma_tv += tv_open;
++    dma_high += high;
++    dma_high_tv += high && tv_open;
++    if (high && dma_high <= 8)
++        fprintf(observe, "m5dma step=%llu channel=%u addr=%05x bank=%02x dma_bank=%02x\n",
++                steps, channel, addr, bank, dma_bank);
++}
++
++void minix_gmem(unsigned addr, unsigned width, unsigned write) {
++    if (!m5) return;
++    if (frame_active) {
++        if (write) frame_bytes += width;
++    } else if (last_cs == 0x1400) {
++        (write ? kernel_write : kernel_read)[last_ip] += width;
++    }
++    if (!write) opcode_read = addr & 0xfffff;
++}
++
++static void m5_event(unsigned kind, unsigned v, unsigned cs, unsigned ip, unsigned opcode) {
++    static const char *names[] = { "fetch", "irq", "sys" };
++    unsigned sp = UPD9002_SP, stack = (SS_BASE + sp) & 0xfffff;
++    unsigned frame = (SS_BASE + (UINT16)(sp - 6)) & 0xfffff;
++    unsigned pc = ((cs << 4) + ip) & 0xfffff;
++    M5Segment *s = &m5seg[stage][cs];
++    M5Count count;
++    if (kind) {
++        tv_irq += tv_open && kind == 1;
++        tv_int += tv_open && kind == 2;
++        if (kind == 2 && v != 0x20) return;
++        if (!m5_high(pc) && !m5_high(frame)) return;
++        count = kind == 1 ? ++s->irq : ++s->sys;
++        frame_active = 1;
++        frame_bytes = 0;
++        frame_count = kind == 1 ? &s->irq_frames : &s->sys_frames;
++    } else {
++        if (!m5_high(pc)) return;
++        tv_fetch += tv_open;
++        if (bank != 0x44 || opcode_read != pc) {
++            bad_fetch++;
++            return;
++        }
++        good_fetch++;
++        count = ++s->fetch;
++        if (!s->first) s->first = steps;
++        s->last = steps;
++    }
++    if (count <= 4 && ++events[stage][kind] <= 128) {
++        fprintf(observe, "m5event kind=%s step=%llu v=%02x pc=%04x:%04x phys=%05x "
++                "stack=%04x:%04x sp_phys=%05x frame=%05x bank=%02x if=%u ds=%04x stage=%u op=%02x\n",
++                names[kind], steps, v, cs, ip, pc, UPD9002_SS, sp, stack, frame,
++                bank, !!(UPD9002_FLAG & I_FLAG), UPD9002_DS, stage, opcode);
++        fflush(observe);
++    }
++}
++
++static void m5_step(void) {
++    opcode_read = 0xffffffffu;
++    if (tv_open) {
++        tv_steps++;
++        if (UPD9002_FLAG & I_FLAG) bad_if++;
++    }
++    if (last_cs == 0x1400) {
++        if (!stage && last_ip == done_ip) {
++            stage = 1;
++            fprintf(observe, "m5done step=%llu pc=1400:%04x\n", steps, last_ip);
++        }
++        if (last_ip == fail_ip && !failed++) {
++            fprintf(observe, "m5fail step=%llu pc=1400:%04x\n", steps, last_ip);
++            fflush(observe);
++        }
++    }
++}
++
++static void m5_finish(void) {
++    unsigned i, j, lines = 0;
++    for (j = 0; j < 2; j++) {
++        for (i = 0; i < 65536; i++) {
++            M5Segment *s = &m5seg[j][i];
++            if (!(s->fetch || s->irq || s->sys)) continue;
++            if (++lines <= 512)
++                fprintf(observe, "m5seg cs=%04x first=%llu last=%llu fetch=%llu irq=%llu "
++                        "sys=%llu stage=%u irq_frames=%llu sys_frames=%llu\n", i,
++                        s->first, s->last, s->fetch, s->irq, s->sys, j, s->irq_frames, s->sys_frames);
++        }
++    }
++    for (i = 0, j = 0; i < 65536; i++) {
++        if ((kernel_read[i] || kernel_write[i]) && ++j <= 256)
++            fprintf(observe, "m5kernel ip=%04x read=%llu write=%llu\n", i,
++                    kernel_read[i], kernel_write[i]);
++    }
++    fprintf(observe, "m5 stage=%u fail=%u segments=%u kernel_ips=%u fetch=%llu bad_fetch=%llu "
++            "armed=%u bank=%02x bad_bank=%u bad_if=%u tv_windows=%u tv_clocks=%llu tv_max=%u "
++            "tv_open=%u tv_steps=%llu tv_fetch=%u tv_irq=%u tv_int=%u dma=%llu dma_tv=%llu "
++            "dma_high=%llu dma_high_tv=%llu\n",
++            stage, failed, lines, j, good_fetch, bad_fetch, armed, bank, bad_bank, bad_if,
++            windows, tv_total, tv_max, tv_open, tv_steps, tv_fetch, tv_irq, tv_int, dma,
++            dma_tv, dma_high, dma_high_tv);
++}
++
+ /* Supplemental debug measurements for the disposable i86 experiment.
+  * Snapshot IF at instruction boundaries. Use modulo-2^32 differences.
+  * Times include interrupt service and scheduling while a frame is live.
+@@ -322,7 +477,7 @@
+ 
+ static MinixSpan spans[] = {
+     { .key = "MINIX_VA_PUT" }, { .key = "MINIX_VASHIFT" },
+-    { .key = "MINIX_GCOPY" }
++    { .key = "MINIX_GCOPY" }, { .key = "MINIX_VAFILL" }, { .key = "MINIX_PHYS_COPY" }
+ };
+ static unsigned global_max_off, global_off_now, previous_off;
+ static unsigned map_count, map_start, mapped, map_max, map_off, map_max_off;
+@@ -383,6 +538,8 @@
+     if (!observe) return;
+     now = upd9002_now();
+     ++map_count;
++    if (m5) m5_map(old, value, now);
++    if (!m5 || map_count <= 32)
+     fprintf(observe, "bank step=%llu clock=%u pc=%04x:%04x old=%02x new=%02x if=%d\n",
+             steps, now, last_cs, last_ip, old, value, !!(UPD9002_FLAG & I_FLAG));
+     if (mapped && (value & 15) != 4) {
+@@ -413,6 +570,7 @@
+     unsigned j, v;
+     if (!observe) return;
+     timing_finish();
++    if (m5) m5_finish();
+     for (j = 0; j < 2; j++) {
+         for (v = 0; v < 256; v++) {
+             if (vectors[j][v]) {
+@@ -447,6 +605,13 @@
+         atexit(minix_finish);
+         minix_observing = 1;
+         timing_init();
++        m5 = minix_option("MINIX_M5");
++        if (m5) {
++            bank = minix_bank();
++            done_ip = m5_arg("MINIX_M5DONE");
++            fail_ip = m5_arg("MINIX_M5FAIL");
++            fprintf(observe, "m5start bank=%02x done=%04x fail=%04x\n", bank, done_ip, fail_ip);
++        }
+         forced_busy = minix_option("MINIX_BUSY");
+         fprintf(observe, "start 1400:0000 perturb=%d busy=%d\n",
+             minix_option("MINIX_PERTURB"), forced_busy);
+@@ -462,11 +627,16 @@
+     was_rom = rom;
+     last_cs = UPD9002_CS;
+     last_ip = UPD9002_IP;
++    if (m5) m5_step();
+ }
+ 
+ static void minix_vector(unsigned irq, unsigned v) {
+     unsigned target;
+     if (!observe || v > 255) return;
++    if (frame_active) {
++        if (frame_bytes == 6) ++*frame_count;
++        frame_active = 0;
++    }
+     target = ((unsigned)UPD9002_CS << 16) | UPD9002_IP;
+     if (!vectors[irq][v] || last_target[irq][v] != target)
+         fprintf(observe, "target %llu %s %02x %04x:%04x -> %04x:%04x\n",
+@@ -542,6 +712,7 @@
+ 	remain_before_fetch = UPD9002_REMCLOCK;
+ 	opcode = upd9002_fetch(CS_BASE + UPD9002_IP);
+ 	upd9002_current_opcode = (UINT8)opcode;
++	if (m5) m5_event(0, 0, last_cs, last_ip, opcode);
+ 	upd9002_perf_record_step(CS_BASE, UPD9002_IP, (UINT8)opcode,
+ 	                         mem[(CS_BASE + (UINT16)(UPD9002_IP + 1)) & UPD9002_ADRSMASK]);
+ 	preserve_state = (opcode == 0x26) || (opcode == 0x2e) || (opcode == 0x36) || (opcode == 0x3e) ||
+@@ -817,6 +988,7 @@
+ }
+ 
+ void CPUCALL upd9002_intnum(UINT vect, REG16 IP) {
++	if (m5) m5_event(2, vect, last_cs, last_ip, upd9002_current_opcode);
+ 	step_outcome = STEP_EXCEPTION;
+ 	CPU_INTERRUPT_SHADOW = UPD9002_SHADOW_NONE;
+ 	upd9002_perf_record_exception((UINT8)vect);
+@@ -843,6 +1015,7 @@
+ }
+ 
+ void CPUCALL upd9002_core_interrupt(REG8 vect) {
++	if (m5) m5_event(1, vect, UPD9002_CS, UPD9002_IP, 0);
+ 	CPU_INTERRUPT_SHADOW = UPD9002_SHADOW_NONE;
+ 	upd9002_perf_record_interrupt(vect);
+ 	upd9002_trace_event(UPD9002_TRACE_ORIGIN_DEVICE, "interrupt", (uint32_t)vect,
+--- a/io/memctrlva.c
++++ b/io/memctrlva.c
+@@ -219,9 +219,13 @@
+ 	(void)port;
+ }
+ 
++unsigned minix_bank(void) {
++    return (memoryva.sysm_bank & 15) | gactrlva.gmsp | (memoryva_88_mode ? 0 : 0x40);
++}
++
+ extern void minix_map(unsigned old, unsigned value);
+ static void IOOUTCALL memctrlva_o153(UINT port, REG8 dat) {
+-	minix_map((memoryva.sysm_bank & 15) | gactrlva.gmsp | (memoryva_88_mode ? 0 : 0x40), dat);
++	minix_map(minix_bank(), dat);
+ 	if ((dat & 0x0f) == 0x0f)
+ 		TRACEOUT(("memctrlva: out %x %x %.4x:%.4x", port, dat, CPU_CS, CPU_IP));
+ 	memoryva.sysm_bank = dat & 0x0f;
+--- a/memoryva/memoryva.c
++++ b/memoryva/memoryva.c
+@@ -29,6 +29,7 @@
+ 
+ extern int minix_observing;
+ extern unsigned long long minix_cpu_font_reads;
++extern void minix_gmem(unsigned addr, unsigned width, unsigned write);
+ extern void minix_tv(unsigned addr, unsigned width, unsigned value);
+ #include "io/pc8001_video.h"
+ #include "cpucore.h"
+@@ -445,6 +446,7 @@
+ }
+ 
+ static void MEMCALL gvram_wt_va(UINT32 address, REG8 value) {
++	if (!memoryva.dma_access) minix_gmem(address, 1, 1);
+ 	gvram_wt(address - CPUADDR_SYSM, value);
+ }
+ 
+@@ -552,6 +554,7 @@
+ }
+ 
+ static void MEMCALL gvramw_wt_va(UINT32 address, REG16 value) {
++	if (!memoryva.dma_access) minix_gmem(address, 2, 1);
+ 	gvramw_wt(address - CPUADDR_SYSM, value);
+ }
+ 
+@@ -613,6 +616,7 @@
+ }
+ 
+ static REG8 MEMCALL gvram_rd_va(UINT32 address) {
++	if (!memoryva.dma_access) minix_gmem(address, 1, 0);
+ 	return (gvram_rd(address - CPUADDR_SYSM));
+ }
+ 
+@@ -770,5 +774,6 @@
+ }
+ 
+ static REG16 MEMCALL gvramw_rd_va(UINT32 address) {
++	if (!memoryva.dma_access) minix_gmem(address, 2, 0);
+ 	return (gvramw_rd(address - CPUADDR_SYSM));
+ }

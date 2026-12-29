@@ -1,0 +1,47 @@
+--- a/src/kernel/main.c
++++ b/src/kernel/main.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include "kernel.h"
++_PROTOTYPE(void m5init, (void));
+ #include <signal.h>
+ #include <unistd.h>
+ #include <minix/callnr.h>
+@@ -36,6 +37,7 @@
+ 
+   /* Initialize the interrupt controller. */
+   intr_init(1);
++  m5init();
+ 
+   /* Interpret memory sizes. */
+   mem_init();
+--- a/src/kernel/clock.c
++++ b/src/kernel/clock.c
+@@ -45,6 +45,7 @@
+  */
+ 
+ #include "kernel.h"
++_PROTOTYPE(void m5test, (void));
+ #include <signal.h>
+ #include <minix/callnr.h>
+ #include <minix/com.h>
+@@ -113,6 +114,7 @@
+   int opcode;
+ 
+   init_clock();			/* initialize clock task */
++  m5test();
+ 
+   /* Main loop of the clock task.  Get work, process it, sometimes reply. */
+   while (TRUE) {
+@@ -452,6 +454,10 @@
+ 	rp = proc_addr(HARDWARE);
+   else
+ 	rp = proc_ptr;
++  if (rp->p_reg.cs == 0xa000 && rp->p_reg.ss == 0xd000) {
++        extern volatile unsigned m5ticks;
++        ++m5ticks;
++  }
+   ticks = lost_ticks + 1;
+   lost_ticks = 0;
+   rp->user_time += ticks;

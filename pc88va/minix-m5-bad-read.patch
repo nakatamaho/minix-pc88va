@@ -1,0 +1,28 @@
+--- a/io/memctrlva.c
++++ b/io/memctrlva.c
+@@ -253,9 +253,23 @@
+ 	}
+ }
+ 
++#include <stdlib.h>
++#include <stdio.h>
++#include <string.h>
++extern int minix_observing;
+ static REG8 IOINPCALL memctrlva_i153(UINT port) {
+-	(void)port;
+-	return (memoryva.sysm_bank & 0x0f) | gactrlva.gmsp | (memoryva_88_mode ? 0 : 0x40);
++    static int checked;
++    unsigned value = minix_bank();
++    (void)port;
++    if (minix_observing && value == 0x44 && !checked) {
++        const char *bad = getenv("MINIX_M5_BAD_READ");
++        checked = 1;
++        if (bad && !strcmp(bad, "1")) {
++            fprintf(stderr, "M5 injecting first port 0153h readback 44h -> 41h\n");
++            return 0x41;
++        }
++    }
++    return value;
+ }
+ 
+ static REG8 IOINPCALL memctrlva_i156(UINT port) {

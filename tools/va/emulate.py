@@ -9,7 +9,7 @@ import tempfile
 BASE = Path(__file__).resolve().parents[2]
 
 
-def run(model, disk, script, label=None, timeout=600, second=None):
+def run(model, disk, script, label=None, timeout=600, second=None, *, main_ram=640):
     vaeg = shutil.which(os.environ.get("VAEG") or "vaeg")
     roms = os.environ.get("VAEG_ROMS")
     if not vaeg or not roms or not Path(roms).is_dir():
@@ -22,7 +22,7 @@ def run(model, disk, script, label=None, timeout=600, second=None):
             "--nowait","--debug-script","test.debug","--debug-output-dir","."]
     if disk.suffix == ".hdi":
         shutil.copyfile(disk, out/"disk.hdi")
-        (out/"vaeg.ini").write_text("[NekoProjectII]\nMain_RAM=640\nMain_RAM_Auto=true\n"
+        (out/"vaeg.ini").write_text(f"[NekoProjectII]\nMain_RAM={main_ram}\nMain_RAM_Auto=true\n"
                                     "Boot_FixedDisk=true\ncalendar=false\n")
         args.extend(["--cfg","vaeg.ini","--bkupmem","memory.dat","--frameskip","full",
                      "--sasi1","disk.hdi","--sasi2","none","--fdd1","none"])

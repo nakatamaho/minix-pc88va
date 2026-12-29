@@ -62,4 +62,15 @@ def development():
 
 
 if __name__ == "__main__":
-    build((CROSS/"image").read_bytes(), OUT/"minix", development(), sasi=True)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("variant", nargs="?", choices=("va-m5", "va-m5mm"))
+    variant = parser.parse_args().variant
+    if variant:
+        OUT = BASE/"build"/variant
+        CROSS = OUT/"cross"
+    files = development()
+    if variant:
+        from m5guest import install
+        install(files, CROSS)
+    build((CROSS/"image").read_bytes(), OUT/"minix", files, sasi=True)

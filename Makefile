@@ -67,3 +67,8 @@ test-va-tsp-direct: va-tsp-direct
 va-graphics va-alias:
 	tools/cross/build.sh $@
 	python3 tools/va/system.py --$(patsubst va-%,%,$@)
+
+.PHONY: va-m5 va-m5mm
+va-m5 va-m5mm:
+	tools/cross/build.sh $@
+	python3 tools/va/sasi.py $@
