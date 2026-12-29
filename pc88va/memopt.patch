@@ -1,0 +1,119 @@
+--- a/src/kernel/keyboard.c
++++ b/src/kernel/keyboard.c
+@@ -12,11 +12,72 @@
+ PRIVATE unsigned char queue[MASK+1];
+ PRIVATE volatile unsigned head, tail;
+ 
++/* TTY installs IRQ1 before CLOCK starts. Only accept fresh make codes
++ * from the prompt until Enter or timeout. */
++enum { BEFORE, WAITING, EXPAND, DEFAULT };
++PRIVATE volatile unsigned menu, matched;
++PRIVATE volatile unsigned char held[128];
++
++PUBLIC int m5menu(void)
++{
++  clock_t start = get_uptime();
++  unsigned shown = 0, digits, enter;
++
++  /* CLOCK enters with interrupts enabled. Merge active-low matrix
++   * rows with earlier IRQ1 makes before accepting input. Firmware
++   * may have consumed a held key's initial make. */
++  lock();
++  digits = in_byte(6);
++  enter = in_byte(0x0E);
++  if (!(digits & 0x04)) held[2] = 1;
++  if (!(digits & 0x20)) held[5] = 1;
++  if (!(digits & 0x40)) held[6] = 1;
++  if (!(enter & 1)) held[0x1C] = 1;
++  if (!(enter & 2)) held[0x79] = 1;
++  menu = WAITING;
++  unlock();
++  while (menu == WAITING && get_uptime() - start < 5 * HZ) {
++	/* Only CLOCK writes to the console. A typo invalidates the line. */
++	if (shown < matched) {
++		if (matched > 3) {
++			putk('?');
++			shown = 4;
++		} else putk("256"[shown++]);
++	}
++  }
++  if (menu == WAITING) menu = DEFAULT;
++  if (shown) putk('\n');
++  return menu == EXPAND;
++}
++
+ PRIVATE int keyboard_irq(int irq)
+ {
+   unsigned code = in_byte(KEY_DATA);
+   unsigned next = (head + 1) & MASK;
+ 
++  unsigned scan = code & 0x7F;
++
++  /* Consume repeats and the matching break even after selection.
++   * A make first seen during the prompt could itself be a repeat
++   * from firmware. Require the complete sequence, never a single key. */
++  if (held[scan]) {
++	if (code & 0x80) held[scan] = 0;
++	return 1;
++  }
++  if (menu <= WAITING) {
++	if (!(code & 0x80)) {
++		held[scan] = 1;
++		if (menu == WAITING) {
++			if (scan == 0x1C || scan == 0x79)
++				menu = matched == 3 ? EXPAND : DEFAULT;
++			else if (matched < 3 && scan == "256"[matched] - '0')
++				++matched;
++			else
++				matched = 4;
++		}
++	}
++	return 1;
++  }
+   if (next != tail) {
+ 	queue[head] = code;
+ 	head = next;
+--- a/src/kernel/m5.c
++++ b/src/kernel/m5.c
+@@ -32,11 +32,11 @@
+ /* Cross the old 512K limit, the RAM/GVRAM boundary and all planes.
+  * Distinguish all 768 sectors at each offset. Write ALL before reading.
+  */
+-PRIVATE void pattern(int read)
++PRIVATE void pattern(int read, unsigned blocks)
+ {
+   unsigned b, i;
+   phys_bytes p;
+-  for (b = 0, p = 0x80000L; b < 768; ++b, p += 512) {
++  for (b = 0, p = 0x80000L; b < blocks; ++b, p += 512) {
+ 	m5block = b;
+ 	for (i = 0; i < 256; ++i) want[i] = (b * 0x1235) ^ (i * 0x101);
+ 	if (read) {
+@@ -58,11 +58,25 @@
+ 
+ PUBLIC void m5test(void)
+ {
++  char *p = "Memory: Enter = 640 KiB (default in 5s), 256 Enter = 896 KiB (+256 KiB GVRAM)\n";
++  int expand;
++  _PROTOTYPE(int m5menu, (void));
+   require(m5state == 1 && tmp_phys && tmp_phys <= 0x80000L - DMA_BUF_SIZE
+ 	&& mem[0].base + mem[0].size == k_to_click(640)
+ 	&& mem[0].base <= k_to_click(512), 3);
+-  pattern(0);
+-  pattern(1);
++  while (*p) putk(*p++);
++  expand = m5menu();
++  if (!expand) {
++	/* The loader assumes 640K. Verify the upper 128K of main RAM
++	 * even on the default path, stopping before the aperture. */
++	pattern(0, 256);
++	pattern(1, 256);
++	m5state = 6;
++	m5done();
++	return;
++  }
++  pattern(0, 768);
++  pattern(1, 768);
+   m5state = 2;
+   phys_copy(vir2phys(code), 0xa0000L, (phys_bytes)sizeof(code));
+   phys_copy(0xa0000L, vir2phys(got), (phys_bytes)sizeof(code));

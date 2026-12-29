@@ -64,7 +64,7 @@ def development():
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("variant", nargs="?", choices=("va-m5", "va-m5mm"))
+    parser.add_argument("variant", nargs="?", choices=("va-m5", "va-m5mm", "va-memopt"))
     variant = parser.parse_args().variant
     if variant:
         OUT = BASE/"build"/variant

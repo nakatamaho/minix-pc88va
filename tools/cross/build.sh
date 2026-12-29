@@ -5,9 +5,9 @@ base=$PWD/tools/cross
 case ${1:-reference} in
     reference) out=$PWD/build/cross ;;
     va) out=$PWD/build/va/cross ;;
-    va-probe|va-direct|va-graphics|va-alias|va-m5|va-m5mm) out=$PWD/build/$1/cross ;;
+    va-probe|va-direct|va-graphics|va-alias|va-m5|va-m5mm|va-memopt) out=$PWD/build/$1/cross ;;
     sasi) out=$PWD/build/va/sasi/cross ;;
-    *) echo "Usage: $0 [reference|va|va-probe|va-direct|va-graphics|va-alias|va-m5|va-m5mm|sasi]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [reference|va|va-probe|va-direct|va-graphics|va-alias|va-m5|va-m5mm|va-memopt|sasi]" >&2; exit 2 ;;
 esac
 mkdir -p "$out/bin"
 exec 9>"$out/lock"
@@ -28,7 +28,9 @@ cp -R src/{kernel,mm,fs,tools} "$stage/src/"
 if [[ ${1:-reference} != reference ]]; then
     patch -s -d "$stage" -p1 --fuzz=0 < pc88va/va.patch
     cp pc88va/kernel/* "$stage/src/kernel/"
-    if [[ $1 == va-probe || $1 == va-direct || $1 == va-graphics || $1 == va-alias || $1 == va-m5* ]]; then
+    m5=false
+    if [[ $1 == va-m5* || $1 == va-memopt ]]; then m5=true; fi
+    if [[ $1 == va-probe || $1 == va-direct || $1 == va-graphics || $1 == va-alias || $m5 == true ]]; then
         patch -s -d "$stage" -p1 --fuzz=0 < pc88va/tsp.patch
         if [[ $1 == va-probe ]]; then
             cp pc88va/tsp/probe.s "$stage/src/kernel/va.s"
@@ -49,17 +51,20 @@ if [[ ${1:-reference} != reference ]]; then
             sed -i 's/va\.o va_fdc\.o/va.o direct.o va_fdc.o/' "$stage/src/kernel/Makefile"
         fi
     fi
-    if [[ $1 == va-m5* ]]; then
+    if $m5; then
         patch -s -d "$stage" -p1 --fuzz=0 < pc88va/m5.patch
         cp pc88va/m5/m5.c "$stage/src/kernel/"
         sed -i '/^! vafill(/,/^_va_halt:/{ /^_va_halt:/!d; }' "$stage/src/kernel/va.s"
         sed -i 's/direct.o va_fdc.o/direct.o m5.o va_fdc.o/' "$stage/src/kernel/Makefile"
         cat pc88va/m5/window.s >> "$stage/src/kernel/va.s"
-        if [[ $1 == va-m5mm ]]; then
+        if [[ $1 == va-memopt ]]; then
+            patch -s -d "$stage" -p1 --fuzz=0 < pc88va/memopt.patch
+        fi
+        if [[ $1 == va-m5mm || $1 == va-memopt ]]; then
             sed -i '1i #define M5_RELEASE 1' "$stage/src/kernel/m5.c"
         fi
     fi
-    if [[ $1 == sasi || $1 == va-m5* ]]; then
+    if [[ $1 == sasi || $m5 == true ]]; then
         patch -s -d "$stage" -p1 --fuzz=0 < pc88va/sasi.patch
         cp pc88va/sasi/wini.c "$stage/src/kernel/"
     fi

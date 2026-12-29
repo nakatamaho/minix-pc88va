@@ -68,7 +68,7 @@ va-graphics va-alias:
 	tools/cross/build.sh $@
 	python3 tools/va/system.py --$(patsubst va-%,%,$@)
 
-.PHONY: va-m5 va-m5mm
-va-m5 va-m5mm:
+.PHONY: va-m5 va-m5mm va-memopt
+va-m5 va-m5mm va-memopt:
 	tools/cross/build.sh $@
 	python3 tools/va/sasi.py $@

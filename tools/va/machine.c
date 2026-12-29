@@ -250,6 +250,7 @@ int main(int argc, char **argv)
     command = cmdline;
     setvbuf(stdout,NULL,_IOLBF,0);
     ports[0x18a]=ports[0x186]=0xff;
+    if (m5) ports[6]=ports[0x0e]=0xff; /* No keys held at boot. */
     ports[0x16f]=15;
     memcpy(memory+0x30000,disk,512);
     cpu.seg[CS]=cpu.seg[DS]=cpu.seg[SS]=cpu.seg[ES]=0x3000;
