@@ -1,4 +1,4 @@
-/* One 80-column console. The ROM owns the TVRAM layout and scrolling. */
+/* One 80-column console. The selected backend owns layout and scrolling. */
 #include "kernel.h"
 #include <termios.h>
 #include <minix/com.h>
@@ -9,8 +9,15 @@
 /* klib88.s references these even when the IBM display routines are unused. */
 PUBLIC unsigned vid_seg, vid_size, vid_mask, blank_color;
 
+#ifdef VA_DIRECT
+_PROTOTYPE(unsigned vacol, (void));
+#endif
+
 PRIVATE void va_echo(tty_t *tp, int c)
 {
+#ifdef VA_DIRECT
+  tp->tty_position = vacol();
+#endif
   if ((tp->tty_termios.c_oflag & OPOST) != 0) {
 	if (c == '\n' && (tp->tty_termios.c_oflag & ONLCR)) {
 		va_put('\r');
@@ -20,13 +27,21 @@ PRIVATE void va_echo(tty_t *tp, int c)
 		do {
 			va_put(' ');
 		} while (++tp->tty_position & TAB_MASK);
+#ifdef VA_DIRECT
+		tp->tty_position = vacol();
+#endif
 		return;
 	}
   }
+#ifndef VA_DIRECT
   if (c == '\r') tp->tty_position = 0;
   if (c == '\b' && tp->tty_position > 0) tp->tty_position--;
   if (c >= ' ') tp->tty_position = (tp->tty_position + 1) % 80;
+#endif
   va_put(c & 255);
+#ifdef VA_DIRECT
+  tp->tty_position = vacol();
+#endif
 }
 
 PRIVATE void va_write(tty_t *tp)

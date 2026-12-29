@@ -54,3 +54,11 @@ va-tsp-probe:
 	python3 tools/va/system.py --tsp-probe
 test-va-tsp-probe: va-tsp-probe
 	python3 tools/va/test_tsp_probe.py
+
+.PHONY: va-tsp-direct
+va-tsp-direct:
+	tools/cross/build.sh va-direct
+	python3 tools/va/system.py --tsp-direct
+.PHONY: test-va-tsp-direct
+test-va-tsp-direct: va-tsp-direct
+	python3 tools/va/test_tsp_direct.py

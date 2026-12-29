@@ -5,9 +5,9 @@ base=$PWD/tools/cross
 case ${1:-reference} in
     reference) out=$PWD/build/cross ;;
     va) out=$PWD/build/va/cross ;;
-    va-probe) out=$PWD/build/va-probe/cross ;;
+    va-probe|va-direct) out=$PWD/build/$1/cross ;;
     sasi) out=$PWD/build/va/sasi/cross ;;
-    *) echo "Usage: $0 [reference|va|va-probe|sasi]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [reference|va|va-probe|va-direct|sasi]" >&2; exit 2 ;;
 esac
 mkdir -p "$out/bin"
 exec 9>"$out/lock"
@@ -28,9 +28,16 @@ cp -R src/{kernel,mm,fs,tools} "$stage/src/"
 if [[ ${1:-reference} != reference ]]; then
     patch -s -d "$stage" -p1 --fuzz=0 < pc88va/va.patch
     cp pc88va/kernel/* "$stage/src/kernel/"
-    if [[ $1 == va-probe ]]; then
+    if [[ $1 == va-probe || $1 == va-direct ]]; then
         patch -s -d "$stage" -p1 --fuzz=0 < pc88va/tsp.patch
-        cp pc88va/tsp/probe.s "$stage/src/kernel/va.s"
+        if [[ $1 == va-probe ]]; then
+            cp pc88va/tsp/probe.s "$stage/src/kernel/va.s"
+        else
+            sed -i '1i #define VA_DIRECT 1' "$stage/src/kernel/console.c"
+            cp pc88va/tsp/direct.s "$stage/src/kernel/va.s"
+            cp pc88va/tsp/direct.c "$stage/src/kernel/"
+            sed -i 's/va\.o va_fdc\.o/va.o direct.o va_fdc.o/' "$stage/src/kernel/Makefile"
+        fi
     fi
     if [[ $1 == sasi ]]; then
         patch -s -d "$stage" -p1 --fuzz=0 < pc88va/sasi.patch
