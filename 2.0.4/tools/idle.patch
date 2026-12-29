@@ -1,0 +1,18 @@
+--- i86.c
++++ i86.c
+@@ -398,7 +398,14 @@
+             machine_out(R[DX],R[AX]);
+             machine_out(R[DX]+1,R[AX]>>8);
+             break;
+-        case 0xf4: machine_halt(); break;
++        case 0xf4:
++            if (cpu.flags & 0x200) {
++                /* MINIX 2 idle waits for a hardware interrupt. */
++                int irq;
++                do { irq = machine_event(); } while (irq < 0);
++                enter_interrupt(irq);
++            } else machine_halt();
++            break;
+         case 0xfa: F &= ~0x200; break;
+         case 0xfb: F |= 0x200; break;
+ #else

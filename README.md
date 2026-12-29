@@ -3,7 +3,7 @@
 | バージョン | 状況 |
 |---|---|
 | [1.7.5](1.7.5/README.md) | i86 版。VAEG の VA・VA2 で [40 MB SASI HDD](1.7.5/docs/sasi.md) と [2HD フロッピー](1.7.5/docs/pc88va.md) の起動を確認。実機では未確認。 |
-| [2.0.4](2.0.4/README.md) | 移植準備中。ソースと起動イメージは未収録。 |
+| [2.0.4](2.0.4/README.md) | i86 版。VAEG の VA・VA2 で 40 MB SASI HDD と 2HD を起動。GVRAM 256 KiB を使う [896 KiB 版と選択メニュー版](2.0.4/README.md) を用意。 |
 
 ## 1.7.5 のビルド
 

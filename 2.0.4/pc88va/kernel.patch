@@ -1,0 +1,408 @@
+--- a/include/minix/config.h
++++ b/include/minix/config.h
+@@ -34,5 +34,5 @@
+ /* The buffer cache should be made as large as you can afford. */
+ #if (MACHINE == IBM_PC && _WORD_SIZE == 2)
+-#define NR_BUFS           40	/* # blocks in the buffer cache */
++#define NR_BUFS           24	/* # blocks in the buffer cache */
+ #define NR_BUF_HASH       64	/* size of buf hash table; MUST BE POWER OF 2*/
+ #endif
+@@ -55,21 +55,21 @@
+ 
+ /* Number of controller tasks (/dev/cN device classes). */
+-#define NR_CTRLRS          2
++#define NR_CTRLRS          1
+ 
+ /* Enable or disable the second level file system cache on the RAM disk. */
+-#define ENABLE_CACHE2      1
++#define ENABLE_CACHE2      0
+ 
+ /* Enable or disable swapping processes to disk. */
+-#define ENABLE_SWAP	   1
++#define ENABLE_SWAP	   0
+ 
+ /* Include or exclude device drivers.  Set to 1 to include, 0 to exclude. */
+-#define ENABLE_AT_WINI     1	/* enable AT winchester driver */
+-#define   ENABLE_ATAPI     1	/*   add ATAPI support to AT driver */
+-#define ENABLE_BIOS_WINI   1	/* enable BIOS winchester driver */
++#define ENABLE_AT_WINI     0	/* enable AT winchester driver */
++#define   ENABLE_ATAPI     0	/*   add ATAPI support to AT driver */
++#define ENABLE_BIOS_WINI   0	/* enable BIOS winchester driver */
+ #define ENABLE_ESDI_WINI   0	/* enable ESDI winchester driver */
+ #define ENABLE_XT_WINI     0	/* enable XT winchester driver */
+ #define ENABLE_AHA1540_SCSI 0	/* enable Adaptec 1540 SCSI driver */
+-#define ENABLE_FATFILE     1	/* enable FAT file virtual disk driver */
+-#define ENABLE_DOSFILE     1	/* enable DOS file virtual disk driver */
++#define ENABLE_FATFILE     0	/* enable FAT file virtual disk driver */
++#define ENABLE_DOSFILE     0	/* enable DOS file virtual disk driver */
+ #define ENABLE_SB16        0	/* enable Soundblaster audio driver */
+ #define ENABLE_PRINTER     0	/* enable printer driver */
+@@ -78,5 +78,5 @@
+ 
+ /* DMA_SECTORS may be increased to speed up DMA based drivers. */
+-#define DMA_SECTORS        1	/* DMA buffer size (must be >= 1) */
++#define DMA_SECTORS        16	/* DMA buffer size (must be >= 1) */
+ 
+ /* Enable or disable networking drivers. */
+@@ -94,5 +94,5 @@
+  * system can handle.
+  */
+-#define NR_CONS            2	/* # system consoles (1 to 8) */
++#define NR_CONS            1	/* # system consoles (1 to 8) */
+ #define	NR_RS_LINES	   0	/* # rs232 terminals (0 to 4) */
+ #define	NR_PTYS		   0	/* # pseudo terminals (0 to 64) */
+--- a/src/kernel/const.h
++++ b/src/kernel/const.h
+@@ -3,5 +3,5 @@
+ #if (CHIP == INTEL)
+ 
+-#define K_STACK_BYTES   1024	/* how many bytes for the kernel stack */
++#define K_STACK_BYTES   2048	/* how many bytes for the kernel stack */
+ 
+ #define INIT_PSW      0x0200	/* initial psw */
+@@ -42,5 +42,5 @@
+  */
+ #define BIOS_IRQ0_VEC   0x08	/* base of IRQ0-7 vectors used by BIOS */
+-#define BIOS_IRQ8_VEC   0x70	/* base of IRQ8-15 vectors used by BIOS */
++#define BIOS_IRQ8_VEC   0x10	/* base of IRQ8-15 vectors used by BIOS */
+ #define IRQ0_VECTOR     0x50	/* nice vectors to relocate IRQ0-7 to */
+ #define IRQ8_VECTOR     0x70	/* no need to move IRQ8-15 */
+@@ -50,10 +50,10 @@
+ #define CLOCK_IRQ          0
+ #define KEYBOARD_IRQ       1
+-#define CASCADE_IRQ        2	/* cascade enable for 2nd AT controller */
++#define CASCADE_IRQ        7	/* cascade enable for 2nd AT controller */
+ #define ETHER_IRQ          3	/* default ethernet interrupt vector */
+ #define SECONDARY_IRQ      3	/* RS232 interrupt vector for port 2 */
+ #define RS232_IRQ          4	/* RS232 interrupt vector for port 1 */
+ #define XT_WINI_IRQ        5	/* xt winchester */
+-#define FLOPPY_IRQ         6	/* floppy disk */
++#define FLOPPY_IRQ         11	/* floppy disk */
+ #define PRINTER_IRQ        7
+ #define AT_WINI_IRQ       14	/* at winchester */
+@@ -70,8 +70,8 @@
+ 
+ /* 8259A interrupt controller ports. */
+-#define INT_CTL         0x20	/* I/O port for interrupt controller */
+-#define INT_CTLMASK     0x21	/* setting bits in this port disables ints */
+-#define INT2_CTL        0xA0	/* I/O port for second interrupt controller */
+-#define INT2_CTLMASK    0xA1	/* setting bits in this port disables ints */
++#define INT_CTL         0x188	/* I/O port for interrupt controller */
++#define INT_CTLMASK     0x18A	/* setting bits in this port disables ints */
++#define INT2_CTL        0x184	/* I/O port for second interrupt controller */
++#define INT2_CTLMASK    0x186	/* setting bits in this port disables ints */
+ 
+ /* Magic numbers for interrupt controller. */
+@@ -84,7 +84,7 @@
+ #define PCR		0x65	/* Planar Control Register */
+ #define PORT_B          0x61	/* I/O port for 8255 port B (kbd, beeper...) */
+-#define TIMER0          0x40	/* I/O port for timer channel 0 */
+-#define TIMER2          0x42	/* I/O port for timer channel 2 */
+-#define TIMER_MODE      0x43	/* I/O port for timer mode control */
++#define TIMER0          0x1A0	/* I/O port for timer channel 0 */
++#define TIMER2          0x1A4	/* I/O port for timer channel 2 */
++#define TIMER_MODE      0x1A6	/* I/O port for timer mode control */
+ 
+ #endif /* (CHIP == INTEL) */
+--- a/src/kernel/klib88.s
++++ b/src/kernel/klib88.s
+@@ -93,13 +93,17 @@
+ 
+ 	cli				! no interruptions
+-	inb	INT2_CTLMASK
++	mov	dx, #INT2_CTLMASK
++	inb	dx
+ 	movb	ah, al
+-	inb	INT_CTLMASK
++	mov	dx, #INT_CTLMASK
++	inb	dx
+ 	push	ax			! save interrupt masks
+ 	mov	ax, _irq_use		! map of in-use IRQs
+ 	and	ax, #~[1<<CLOCK_IRQ]	! keep the clock ticking
+-	outb	INT_CTLMASK		! enable all unused IRQs and vv.
++	mov	dx, #INT_CTLMASK
++	outb	dx		! enable all unused IRQs and vv.
+ 	movb	al, ah
+-	outb	INT2_CTLMASK
++	mov	dx, #INT2_CTLMASK
++	outb	dx
+ 
+ 	call	prot2real		! switch to real mode
+@@ -122,7 +126,9 @@
+ 
+ 	pop	ax			! restore interrupt masks
+-	outb	INT_CTLMASK
++	mov	dx, #INT_CTLMASK
++	outb	dx
+ 	movb	al, ah
+-	outb	INT2_CTLMASK
++	mov	dx, #INT2_CTLMASK
++	outb	dx
+ 
+ 	popf				! restore flags
+@@ -497,5 +503,5 @@
+ 	outb	dx			! clear bit at the 8259
+ en_done:popf
+-	leave
++	pop	bp
+ 	ret
+ 
+@@ -519,6 +525,4 @@
+ 	mov	cx, 4(bx)		! irq
+ 	mov	ax, 6(bx)		! id bit
+-	pushf
+-	cli
+ 	mov	bx, cx
+ 	add	bx, bx
+@@ -537,10 +541,10 @@
+ 	mov	ax, #1			! disabled by this function
+ 	popf
+-	leave
++	pop	bp
+ 	ret
+ dis_already:
+ 	xor	ax, ax			! already disabled
+ 	popf
+-	leave
++	pop	bp
+ 	ret
+ 
+--- a/src/kernel/mpx88.s
++++ b/src/kernel/mpx88.s
+@@ -172,9 +172,12 @@
+ 	jmp	hwint_master		/* continue with common code	  */
+ hwint_master:
+-	inb	INT_CTLMASK
++	mov	dx, #INT_CTLMASK
++	inb	dx
+ 	or	ax, di			! al |= (1 << irq)
+-	outb	INT_CTLMASK		! disable the irq
++	mov	dx, #INT_CTLMASK
++	outb	dx		! disable the irq
+ 	movb	al, *ENABLE
+-	outb	INT_CTL			! reenable master 8259
++	mov	dx, #INT_CTL
++	outb	dx			! reenable master 8259
+ 	mov	cx, _irq_hooks(si)	! irq_hooks[irq]
+ 	push	cx
+@@ -185,8 +188,10 @@
+ 	cmp	_irq_actids(si), *0	! interrupt still active?
+ 	jnz	0f
+-	inb	INT_CTLMASK
++	mov	dx, #INT_CTLMASK
++	inb	dx
+ 	not	di
+ 	and	ax, di			! al &= ~(1 << irq)
+-	outb	INT_CTLMASK		! enable the irq
++	mov	dx, #INT_CTLMASK
++	outb	dx		! enable the irq
+ 0:	ret				! restart (another) process
+ 
+@@ -235,11 +240,15 @@
+ 	jmp	hwint_slave		/* continue with common code	  */
+ hwint_slave:
+-	inb	INT2_CTLMASK
++	mov	dx, #INT2_CTLMASK
++	inb	dx
+ 	or	ax, di			! al |= (1 << (irq-8))
+-	outb	INT2_CTLMASK		! disable the irq
++	mov	dx, #INT2_CTLMASK
++	outb	dx		! disable the irq
+ 	movb	al, *ENABLE
+-	outb	INT_CTL			! reenable master 8259
++	mov	dx, #INT_CTL
++	outb	dx			! reenable master 8259
+ 	mov	cx, _irq_hooks(si)	! irq_hooks[irq]
+-	outb	INT2_CTL		! reenable slave 8259
++	mov	dx, #INT2_CTL
++	outb	dx		! reenable slave 8259
+ 	push	cx
+ 	sti				! enable interrupts
+@@ -249,8 +258,10 @@
+ 	cmp	_irq_actids(si), *0	! interrupt still active?
+ 	jnz	0f
+-	inb	INT2_CTLMASK
++	mov	dx, #INT2_CTLMASK
++	inb	dx
+ 	not	di
+ 	and	ax, di			! al &= ~(1 << (irq-8))
+-	outb	INT2_CTLMASK		! enable the irq
++	mov	dx, #INT2_CTLMASK
++	outb	dx		! enable the irq
+ 0:	ret				! restart (another) process
+ 
+--- a/src/kernel/i8259.c
++++ b/src/kernel/i8259.c
+@@ -80,4 +80,7 @@
+ 	for (i = 0; i < 8; i++) set_vec(i, int_vec[i]);
+ 	set_vec(SYS_VECTOR, s_call);
++	/* The ROM initialized both PICs. Keep the slave on IRQ7 enabled. */
++	outb(INT2_CTLMASK, 0xFF);
++	outb(INT_CTLMASK, 0x7F);
+   }
+ }
+@@ -113,4 +116,5 @@
+   *line = hook;
+ 
++  if (!protected_mode) set_vec(BIOS_VECTOR(irq), irq_vec[irq]);
+   irq_use |= 1 << irq;
+ }
+--- a/src/kernel/clock.c
++++ b/src/kernel/clock.c
+@@ -58,10 +58,9 @@
+ /* Clock parameters. */
+ #if (CHIP == INTEL)
+-#define COUNTER_FREQ (2*TIMER_FREQ) /* counter frequency using square wave */
++#define COUNTER_FREQ TIMER_FREQ
+ #define LATCH_COUNT     0x00	/* cc00xxxx, c = channel, x = any */
+-#define SQUARE_WAVE     0x36	/* ccaammmb, a = access, m = mode, b = BCD */
+-				/*   11x11, 11 = LSB then MSB, x11 = sq wave */
++#define RATE_GENERATOR  0x34 /* channel 0, LSB/MSB, mode 2 */
+ #define TIMER_COUNT ((unsigned) (TIMER_FREQ/HZ)) /* initial value for counter*/
+-#define TIMER_FREQ  1193182L	/* clock frequency for timer in PC and AT */
++#define TIMER_FREQ  1996800L /* VA TCKS = 1 */
+ 
+ #define CLOCK_ACK_BIT	0x80	/* PS/2 clock interrupt acknowledge bit */
+@@ -529,5 +528,6 @@
+   static irq_hook_t clock_hook;
+ 
+-  outb(TIMER_MODE, SQUARE_WAVE);	/* set timer to run continuously */
++  outb(0xFFF0, (inb(0xFFF0) & ~3) | 1);
++  outb(TIMER_MODE, RATE_GENERATOR);	/* set timer to run continuously */
+   outb(TIMER0, TIMER_COUNT);		/* load timer low byte */
+   outb(TIMER0, TIMER_COUNT >> 8);	/* load timer high byte */
+--- a/src/kernel/tty.c
++++ b/src/kernel/tty.c
+@@ -126,5 +126,5 @@
+   },
+ };
+-PRIVATE struct winsize winsize_defaults;	/* = all zeroes */
++PRIVATE struct winsize winsize_defaults = { 20, 80, 640, 400 };
+ 
+ 
+@@ -1291,4 +1291,5 @@
+   tp->tty_intail = tp->tty_inhead = tp->tty_inbuf;
+   tp->tty_min = 1;
++  tp->tty_winsize = winsize_defaults;
+   tp->tty_termios = termios_defaults;
+   tp->tty_icancel = tp->tty_ocancel = tp->tty_ioctl = tp->tty_close =
+--- a/src/kernel/table.c
++++ b/src/kernel/table.c
+@@ -40,5 +40,5 @@
+ #define SMALL_STACK	(128 * sizeof(char *))
+ 
+-#define	TTY_STACK	(3 * SMALL_STACK)
++#define	TTY_STACK	(8 * SMALL_STACK)
+ #define SYN_ALRM_STACK	SMALL_STACK
+ 
+@@ -46,21 +46,17 @@
+ #define RTL8139_STACK	(2 * SMALL_STACK * ENABLE_RTL8139)
+ 
+-#if (CHIP == INTEL)
+-#define	IDLE_STACK	((3+3+4) * sizeof(char *))  /* 3 intr, 3 temps, 4 db */
+-#else
+ #define IDLE_STACK	SMALL_STACK
+-#endif
+ 
+ #define	PRINTER_STACK	(SMALL_STACK * ENABLE_PRINTER)
+ 
+-#define	CTRLR_STACK	(2 * SMALL_STACK)
++#define	CTRLR_STACK	(8 * SMALL_STACK)
+ 
+ #define SB16_STACK	(4 * SMALL_STACK * ENABLE_SB16)
+ #define SB16MIXER_STACK	(4 * SMALL_STACK * ENABLE_SB16)
+ 
+-#define	FLOP_STACK	(3 * SMALL_STACK)
++#define	FLOP_STACK	(8 * SMALL_STACK)
+ #define	MEM_STACK	SMALL_STACK
+-#define	CLOCK_STACK	SMALL_STACK
+-#define	SYS_STACK	SMALL_STACK
++#define	CLOCK_STACK	(2 * SMALL_STACK)
++#define	SYS_STACK	(2 * SMALL_STACK)
+ #define	HARDWARE_STACK	0		/* dummy task, uses kernel stack */
+ 
+@@ -79,4 +75,9 @@
+  *  3) The task name is used for the process name (p_name).
+  */
++
++PUBLIC vir_bytes vid_off;  /* IBM video routines in klib88.s */
++#ifdef VA_SASI
++_PROTOTYPE( void winchester_task, (void) );
++#endif
+ 
+ PUBLIC struct tasktab tasktab[] = {
+@@ -104,5 +105,7 @@
+ 	{ nop_task,		CTRLR_STACK,	"(C1)"		},
+ #endif
+-#if NR_CTRLRS >= 1
++#ifdef VA_SASI
++	{ winchester_task,	CTRLR_STACK,	"SASI"		},
++#elif NR_CTRLRS >= 1
+ 	{ nop_task,		CTRLR_STACK,	"(C0)"		},
+ #endif
+@@ -119,64 +122,7 @@
+ };
+ 
+-/* Mapping from driver names to driver functions, e.g. "bios" -> bios_wini. */
+-PRIVATE struct drivertab {
+-	char drivername[8];
+-	task_t *driver;
+-} drivertab[] = {
+-
+-#if ENABLE_AT_WINI
+-	{ "at",		at_winchester_task	},
+-#endif
+-
+-#if ENABLE_BIOS_WINI
+-	{ "bios",	bios_winchester_task	},
+-#endif
+-
+-#if ENABLE_ESDI_WINI
+-	{ "esdi",	esdi_winchester_task	},
+-#endif
+-
+-#if ENABLE_XT_WINI
+-	{ "xt",		xt_winchester_task	},
+-#endif
+-
+-#if ENABLE_AHA1540_SCSI
+-	{ "aha1540",	aha1540_scsi_task	},
+-#endif
+-
+-#if ENABLE_DOSFILE
+-	{ "dosfile",	dosfile_task		},
+-#endif
+-
+-#if ENABLE_FATFILE
+-	{ "fatfile",	fatfile_task		},
+-#endif
+-
+-};
+-
+-/*===========================================================================*
+- *				mapdrivers				     *
+- *===========================================================================*/
++/* PC-88VA controller 0 is fixed at build time. */
+ PUBLIC void mapdrivers()
+ {
+-  /* Map drivers to controllers and update the task table to that selection. */
+-  static char name[] = "c0";
+-  int c;
+-  struct drivertab *dp;
+-  char *drivername;
+-  struct tasktab *tp;
+-
+-  for (c= 0; c < NR_CTRLRS; c++) {
+-	name[1] = '0' + c;
+-	if ((drivername = getenv(name)) == NULL) continue;
+-	for (dp = drivertab;
+-	     dp < drivertab + sizeof(drivertab)/sizeof(drivertab[0]); dp++) {
+-		if (strcmp(drivername, dp->drivername) == 0) {
+-			tp = &tasktab[CTRLR(c) + NR_TASKS];
+-			tp->initial_pc = dp->driver;
+-			strcpy(tp->name, drivername);
+-		}
+-	}
+-  }
+ }
+ 

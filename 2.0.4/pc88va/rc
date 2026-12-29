@@ -1,0 +1,17 @@
+umask 022
+PATH=/bin:/usr/bin
+export PATH
+case "$*" in
+*start)
+    . /etc/profile
+    . /etc/fstab
+    if test -s /etc/vatime; then
+        read seconds </etc/vatime
+        date -s -r "$seconds" >/dev/null
+    fi
+    echo "PC-88VA root on $root"
+    printroot >/etc/mtab
+    >/etc/utmp
+    update &
+    ;;
+esac
