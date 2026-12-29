@@ -16,7 +16,7 @@ fi
 if [[ ! -e build/ref.img ]]; then
     work=$(mktemp -d build/new.XXXXXX)
     trap 'rm -rf -- "$work"' EXIT
-    python3 tools/i86_disk.py "${MINIX_DIR:-../minix}/1.7.5/MINIX" "$work/ref.img"
+    python3 tools/i86_disk.py "${MINIX_DIR:-../../minix}/1.7.5/MINIX" "$work/ref.img"
     ln "$work/ref.img" build/ref.img
 fi
 if [[ ${1:-run} == create ]]; then

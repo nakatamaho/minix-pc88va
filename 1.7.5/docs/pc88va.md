@@ -7,7 +7,7 @@ MINIX 1.7.5 の i86 版を 512 KiB のリアルモード環境で動かす。2HD
 Linux で Bash、GNU Make、C11 コンパイラ、Python 3、gzip、Git、patch、NASM、util-linux の flock と fsck.minix を用意する。配布物は [nakatamaho/minix](https://github.com/nakatamaho/minix/tree/33776be476aa613865b01cb518b6a24cabef762c/1.7.5/MINIX) のものを使う。下記は両リポジトリを隣り合わせに置いた場合の例。
 
 ```sh
-cd minix-pc88va
+cd minix-pc88va/1.7.5
 make verify
 make check-va
 ```

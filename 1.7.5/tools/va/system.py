@@ -18,7 +18,7 @@ DEVICES = "console fd0 fd1 kmem log mem null ram tty".split()
 
 
 def filesystem(cross=CROSS, *, sasi=False):
-    repo = Path(os.environ.get("MINIX_DIR", BASE.parent/"minix")).resolve()
+    repo = Path(os.environ.get("MINIX_DIR", BASE.parent.parent/"minix")).resolve()
     check_media(repo)
     src = repo/"1.7.5/MINIX/I86"
     root, usr = (readfs(gzip.decompress((src/name).read_bytes()))

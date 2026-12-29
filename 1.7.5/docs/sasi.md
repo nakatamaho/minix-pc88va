@@ -4,7 +4,7 @@ MINIX 1.7.5 の i86 版を 640 KiB のリアルモードで動かす。1 台の 
 
 ## 初回起動
 
-Linux に Bash、GNU Make、C11 コンパイラ、Python 3、gzip、Git、patch、NASM、util-linux の `flock` と `fsck.minix` を用意する。配布物の [nakatamaho/minix](https://github.com/nakatamaho/minix/tree/33776be476aa613865b01cb518b6a24cabef762c/1.7.5/MINIX) を隣の `../minix` に置く。別の場所に置いた場合は環境変数 `MINIX_DIR` にそのリポジトリのルートを指定する。
+Linux に Bash、GNU Make、C11 コンパイラ、Python 3、gzip、Git、patch、NASM、util-linux の `flock` と `fsck.minix` を用意する。配布物の [nakatamaho/minix](https://github.com/nakatamaho/minix/tree/33776be476aa613865b01cb518b6a24cabef762c/1.7.5/MINIX) を隣の `../../minix` に置く。別の場所に置いた場合は環境変数 `MINIX_DIR` にそのリポジトリのルートを指定する。
 
 ```sh
 make verify

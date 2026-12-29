@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
-src=${MINIX_DIR:-../minix}/1.7.5/MINIX/I86
+src=${MINIX_DIR:-../../minix}/1.7.5/MINIX/I86
 mkdir -p build
 # Each run boots a fresh copy of the installer. Changes are temporary.
 work=$(mktemp -d "$PWD/build/i86.XXXXXX")

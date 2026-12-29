@@ -1,6 +1,6 @@
 # Linux から i86 版をビルドする
 
-Bash、Python 3、gzip、GNU Make、flock、Linux の C11 コンパイラを使う。配布物を含む minix リポジトリの場所を `MINIX_DIR` で指定できる。既定値は `../minix`。
+Bash、Python 3、gzip、GNU Make、flock、Linux の C11 コンパイラを使う。配布物を含む minix リポジトリの場所を `MINIX_DIR` で指定できる。既定値は `../../minix`。
 
 ```sh
 tools/cross/build.sh

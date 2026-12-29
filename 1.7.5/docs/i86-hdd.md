@@ -10,7 +10,7 @@ Linux ホストで Bash、Python 3、gzip、flock、DOSBox を使う。作業デ
 ./run-i86-hdd.sh
 ```
 
-初回のみ、隣の `../minix/1.7.5/MINIX` から永続ディスク `build/ref.img`（63 MiB）を作る。配布物の場所を変える場合は `MINIX_DIR=/path/to/minix ./run-i86-hdd.sh` とする。イメージ作成だけなら `./run-i86-hdd.sh create` を使える。既存ディスクは上書きしない。以前の `run-i86.sh` は毎回初期状態に戻るフロッピー起動用。
+初回のみ、隣の `../../minix/1.7.5/MINIX` から永続ディスク `build/ref.img`（63 MiB）を作る。配布物の場所を変える場合は `MINIX_DIR=/path/to/minix ./run-i86-hdd.sh` とする。イメージ作成だけなら `./run-i86-hdd.sh create` を使える。既存ディスクは上書きしない。以前の `run-i86.sh` は毎回初期状態に戻るフロッピー起動用。
 
 `i86ref login:` に `root` と入力する。配布版初期状態ではパスワードは不要。外部ネットワークから隔離したローカル検証用とする。
 

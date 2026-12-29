@@ -16,7 +16,7 @@ TOOLS = {"bin/cc", "bin/install", "bin/installboot", "bin/aal", "bin/strip",
 
 
 def install(out):
-    repo = Path(os.environ.get("MINIX_DIR", ROOT.parent/"minix")).resolve()
+    repo = Path(os.environ.get("MINIX_DIR", ROOT.parent.parent/"minix")).resolve()
     check_media(repo)
     src = repo/"1.7.5/MINIX/I86"
     usr = readfs(gzip.decompress((src/"USR.gz").read_bytes()))

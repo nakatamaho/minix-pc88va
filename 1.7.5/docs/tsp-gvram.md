@@ -11,7 +11,7 @@ Use the [console test environment](tsp-validation.md), local ROMs and
 a separate checkout of the stated VAEG revision. The observer patch
 measures native transfers. To include clock measurements, apply
 pc88va/minix-timing.patch after pc88va/minix-observe.patch in that
-checkout before building it. From the port checkout run
+checkout before building it. From the port checkout’s `1.7.5` directory run
 
 ```sh
 make va-graphics va-alias

@@ -45,7 +45,7 @@ def main():
     parser.add_argument("--extract", type=Path, help="write to a new directory")
     parser.add_argument("--media-only", action="store_true")
     args = parser.parse_args()
-    repo = Path(os.environ.get("MINIX_DIR", ROOT.parent / "minix")).resolve()
+    repo = Path(os.environ.get("MINIX_DIR", ROOT.parent.parent / "minix")).resolve()
     check_media(repo)
     if args.media_only:
         return

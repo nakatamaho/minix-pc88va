@@ -27,7 +27,7 @@ def main():
     parser.add_argument("--image", type=Path, default=ROOT/"build/cross/image")
     parser.add_argument("--native-disk", type=Path, help="also compare intermediate files on a stopped HDD")
     args = parser.parse_args()
-    repo = Path(os.environ.get("MINIX_DIR", ROOT.parent/"minix")).resolve()
+    repo = Path(os.environ.get("MINIX_DIR", ROOT.parent.parent/"minix")).resolve()
     check_media(repo)
     floppy = gzip.decompress((repo/"1.7.5/MINIX/I86/ROOT.gz").read_bytes())
     original = readfs(floppy)["minix/1.7.5"].data

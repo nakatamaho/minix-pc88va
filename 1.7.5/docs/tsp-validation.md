@@ -72,7 +72,7 @@ python3 tools/va/bios_baseline.py va va2
 make test-va-tsp-probe
 ```
 
-Set PORT to the absolute path of the MINIX checkout before running.
+Set PORT to the absolute path of the `1.7.5` directory in the port checkout before running.
 Each guest run writes minix-observe.log. Require the final end record.
 The observer counts native CPU steps, including REP restarts, with
 physical instruction starts in E0000h–FFFFFh from 1400:0000 until exit,

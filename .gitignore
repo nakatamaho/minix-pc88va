@@ -1,4 +1,6 @@
 /build/
+/1.7.5/build/
+/2.0.4/build/
 __pycache__/
 /import-minix.sh
 /setup-minix-github.sh
