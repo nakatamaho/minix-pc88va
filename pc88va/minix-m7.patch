@@ -1,0 +1,103 @@
+--- a/cpu/upd9002/dmap.c
++++ b/cpu/upd9002/dmap.c
+@@ -5,6 +5,7 @@
+ #include "dmap.h"
+ #include "memoryva.h"
+ 
++extern void minix_completed(unsigned addr, unsigned channel, unsigned mode, unsigned value);
+ extern void minix_dma(unsigned addr, unsigned channel, unsigned dma_bank);
+ 
+ void upd9002_dmap(void) {
+@@ -39,6 +40,7 @@
+ 					minix_dma(ch->adrs.d, ch - dmac.dmach, memoryva.dma_sysm_bank);
+ 					upd9002_memorywrite(ch->adrs.d, dat);
+ 					memoryva.dma_access = 0x00;
++					minix_completed(ch->adrs.d, ch - dmac.dmach, ch->mode, dat);
+ 					break;
+ 
+ 				default:
+@@ -46,6 +48,7 @@
+ 					minix_dma(ch->adrs.d, ch - dmac.dmach, memoryva.dma_sysm_bank);
+ 					dat = upd9002_memoryread(ch->adrs.d);
+ 					memoryva.dma_access = 0x00;
++					minix_completed(ch->adrs.d, ch - dmac.dmach, ch->mode, dat);
+ 					ch->proc.outproc(dat);
+ 					break;
+ 				}
+--- a/cpu/upd9002/upd9002_core.c
++++ b/cpu/upd9002/upd9002_core.c
+@@ -438,6 +438,55 @@
+     }
+ }
+ 
++/* Optional M7 checks on completed DMA bytes. No emulated bus accesses. */
++static unsigned m7_ptr, m7_base, m7_bad, m7_guard;
++static unsigned m7_bytes[4], m7_text[4], m7_windows[4], m7_last[4];
++
++static void m7_check(void) {
++    unsigned i;
++    for (i = 0; i < 16; i++)
++        if (mem[m7_base - 16 + i] != 0xa5 || mem[m7_base + 8192 + i] != 0x5a)
++            m7_guard++;
++}
++
++void minix_completed(unsigned addr, unsigned channel, unsigned mode, unsigned value) {
++    unsigned i, base;
++    if (!m7_ptr) return;
++    base = mem[m7_ptr] | (mem[m7_ptr+1] << 8) |
++           (mem[m7_ptr+2] << 16) | ((unsigned)mem[m7_ptr+3] << 24);
++    if (!m7_base) m7_base = base;
++    if (!stage || base < 16 || base > 0x80000 - 8208 || base != m7_base ||
++        addr < base || addr >= base + 8192 || mem[addr] != value ||
++        (channel != 0 && channel != 2) || (mode != 4 && mode != 8) ||
++        bank != minix_bank() || tv_open != (bank == 0x41)) {
++        m7_bad++;
++        return;
++    }
++    m7_check();
++    i = channel + (mode == 8);
++    m7_bytes[i]++;
++    if (tv_open) {
++        if (UPD9002_FLAG & I_FLAG) m7_bad++;
++        if (m7_last[i] != windows) {
++            m7_windows[i]++;
++            m7_last[i] = windows;
++        }
++        if (!m7_text[i]++)
++            fprintf(observe, "m7first id=%u step=%llu pc=%04x:%04x addr=%05x data=%02x bank=%02x\n",
++                    i, steps, last_cs, last_ip, addr, value, bank);
++    }
++}
++
++static void m7_finish(void) {
++    unsigned i;
++    if (!m7_ptr) return;
++    if (m7_base >= 16 && m7_base <= 0x80000 - 8208) m7_check();
++    fprintf(observe, "m7 base=%05x bad=%u guard=%u\n", m7_base, m7_bad, m7_guard);
++    for (i = 0; i < 4; i++)
++        fprintf(observe, "m7dma channel=%u mode=%u bytes=%u text=%u windows=%u\n",
++                i & 2, i & 1 ? 8 : 4, m7_bytes[i], m7_text[i], m7_windows[i]);
++}
++
+ static void m5_finish(void) {
+     unsigned i, j, lines = 0;
+     for (j = 0; j < 2; j++) {
+@@ -571,6 +620,7 @@
+     if (!observe) return;
+     timing_finish();
+     if (m5) m5_finish();
++    m7_finish();
+     for (j = 0; j < 2; j++) {
+         for (v = 0; v < 256; v++) {
+             if (vectors[j][v]) {
+@@ -607,6 +657,10 @@
+         timing_init();
+         m5 = minix_option("MINIX_M5");
+         if (m5) {
++            if (getenv("MINIX_M7_PTR")) {
++                unsigned long p = strtoul(getenv("MINIX_M7_PTR"), NULL, 16);
++                if (p && p < 0x80000 - 3) m7_ptr = (unsigned)p;
++            }
+             bank = minix_bank();
+             done_ip = m5_arg("MINIX_M5DONE");
+             fail_ip = m5_arg("MINIX_M5FAIL");
