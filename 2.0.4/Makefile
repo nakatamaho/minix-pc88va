@@ -18,10 +18,11 @@ test-sasi: sasi
 	python3 tools/boot.py sasi
 
 CROSS = ../1.7.5/tools/cross
-build/machine: tools/idle.patch $(CROSS)/i86.c $(CROSS)/i86.h ../1.7.5/tools/va/machine.c
+build/machine: tools/menu.patch tools/idle.patch $(CROSS)/i86.c $(CROSS)/i86.h ../1.7.5/tools/va/machine.c
 	mkdir -p build
 	patch -s -o build/i86.c $(CROSS)/i86.c < tools/idle.patch
-	$(CC) -std=c11 -O3 -Wall -DI86_SYSTEM -I$(CROSS) build/i86.c ../1.7.5/tools/va/machine.c -o $@
+	patch -s -o build/machine.c ../1.7.5/tools/va/machine.c < tools/menu.patch
+	$(CC) -std=c11 -O3 -Wall -DI86_SYSTEM -I$(CROSS) build/i86.c build/machine.c -o $@
 test-guest: sasi build/machine
 	python3 tools/guest.py
 

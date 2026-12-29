@@ -8,10 +8,14 @@ from disk import ROOT, symbols
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default=None)
-    parser.add_argument("--disk", type=Path, default=ROOT/"build/sasi/minix.hdi")
+    parser.add_argument("--variant", choices=("sasi","memopt"), default="sasi")
+    parser.add_argument("--disk", type=Path)
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--install", action="store_true", help="rebuild and validate the guest kernel")
     args = parser.parse_args()
+    base = ROOT/"build"/args.variant
+    if not args.disk:
+        args.disk = base/"minix.hdi"
     if args.install and args.command:
         parser.error("--install takes no shell command")
     if args.install:
@@ -21,9 +25,9 @@ if __name__ == "__main__":
     out = Path(tempfile.mkdtemp(dir=ROOT/"build",prefix="guest-"))
     print(out, flush=True)
     subprocess.run([ROOT/"build/machine", args.disk, out/"guest.hdi", args.command,
-                    "--m5", symbols("sasi")["_va_put"]], check=True, timeout=args.timeout)
+                    "--m5", symbols(args.variant)["_va_put"]], check=True, timeout=args.timeout)
 
     if args.install:
         from check import check
-        check(out/"guest.hdi", "sasi", True)
-        (out/"guest.hdi").replace(ROOT/"build/sasi/self.hdi")
+        check(out/"guest.hdi", args.variant, True)
+        (out/"guest.hdi").replace(base/"self.hdi")

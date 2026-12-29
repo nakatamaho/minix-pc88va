@@ -31,7 +31,7 @@ if __name__ == "__main__":
     parser.add_argument("variant",choices=["fd","sasi","memopt"])
     args = parser.parse_args()
     files = rootfs.filesystem(sasi=args.variant!="fd", variant=args.variant)
-    if args.variant == "sasi":
+    if args.variant != "fd":
         import world
         world.install(files)
         files["usr/src/vainstall.c"] = Node(0o100644,0,0,1070000000,

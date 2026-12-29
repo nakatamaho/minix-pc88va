@@ -1,0 +1,13 @@
+--- machine.c
++++ machine.c
+@@ -68,7 +68,9 @@
+         length = 0;
+     } else if (length < sizeof line - 1) line[length++] = ch;
+     line[length] = 0;
+-    if (!logged_in && !strcmp(line,"pc88va login: ")) {
++    if (!logged_in && !strcmp(line,"Memory: Enter = 640 KiB (default in 5s), 256 Enter = 896 KiB (+256 KiB GVRAM)")) {
++        type("256\r");
++    } else if (!logged_in && !strcmp(line,"pc88va login: ")) {
+         logged_in = 1;
+         type("root\r");
+     } else if (logged_in && !started && !strcmp(line,"# ")) {

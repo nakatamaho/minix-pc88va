@@ -130,3 +130,22 @@ The IPL and font lookups still use ROM.
 Run `python3 tools/floppy.py` to mount a blank second drive, copy
 /bin/sh and compare the copy inside MINIX. Both VA and VA2 also passed
 the host-side byte comparison after unmount and shutdown.
+
+## Menu HDD rebuild
+
+Both SASI variants include the PC-88VA make targets and vainstall.
+The batch machine types 256 and Enter when it sees the memory prompt.
+VAEG tests independently exercise the menu and timeout.
+
+```sh
+python3 tools/guest.py --variant memopt --install
+python3 tools/guest.py --variant memopt --disk build/memopt/self.hdi
+python3 tools/boot.py memopt --choice high --installed --disk build/memopt/self.hdi
+python3 tools/boot.py memopt --choice timeout
+```
+
+The new menu disk was reproduced byte for byte in a separate tree.
+The native menu build also matched all five cross-built outputs. Both
+models booted the installed slot at 896 KiB, compiled and ran hello.c
+and halted with zero ROM entries after handoff. The timeout on the
+seed selected 640 KiB on both models.
