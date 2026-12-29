@@ -1,0 +1,92 @@
+--- a/cpu/upd9002/upd9002_core.c
++++ b/cpu/upd9002/upd9002_core.c
+@@ -594,6 +594,70 @@
+     return value && strcmp(value, "1") == 0;
+ }
+ 
++/* Forced vector 2, independent of IF, PIC, or any board-level NMI gate.
++ * Use real REP slice boundaries. Never touch guest memory to select a site. */
++static unsigned m8, m8_leave, m8_movs, m8_stos, m8_high;
++
++static void m8_boundary(void) {
++    static unsigned active, seen, window, initial, high_cs;
++    static unsigned saved[15];
++    unsigned regs[] = {
++        UPD9002_AX, UPD9002_BX, UPD9002_CX, UPD9002_DX,
++        UPD9002_SI, UPD9002_DI, UPD9002_BP, UPD9002_SP,
++        UPD9002_CS, UPD9002_IP, UPD9002_DS, UPD9002_ES, UPD9002_SS,
++        upd9002_core_psw_image(), minix_bank()
++    };
++    const char *site = NULL;
++    if (active) {
++        if (!tv_open || bank != 0x41 || regs[14] != bank || (UPD9002_FLAG & I_FLAG)) {
++            fprintf(observe, "m8error map or IF changed\n");
++            exit(1);
++        }
++        if (UPD9002_CS == saved[8] && UPD9002_IP == saved[9]) {
++            unsigned i;
++            /* Native _iret sets reserved PSW bit 1 even when the arithmetic
++             * flag cache supplied it clear. Require that exact result. */
++            saved[13] |= 2;
++            for (i = 0; i < 15; i++) {
++                if (saved[i] != regs[i])
++                    fprintf(observe, "m8diff index=%u expected=%04x got=%04x\n",
++                            i, saved[i], regs[i]);
++            }
++            fprintf(observe, "m8return step=%llu match=%d flags=%04x bank=%02x\n",
++                    steps, !memcmp(saved, regs, sizeof saved), regs[13], bank);
++            fflush(observe);
++            active = 0;
++        }
++        return;
++    }
++    if (!m8_high && m5_high((last_cs << 4) + last_ip)) {
++        high_cs = last_cs;
++        m8_high = 1;
++    }
++    if (!m8_high || !tv_open || UPD9002_CS != 0x1400) return;
++    if (windows != window) {
++        window = windows;
++        initial = UPD9002_CX;
++        if (!(seen & 1)) { site = "entry"; seen |= 1; }
++    } else if (step_outcome == STEP_REP_RESTART && initial == 32 &&
++               UPD9002_CX && UPD9002_CX < initial) {
++        if (!(seen & 2) && UPD9002_IP == m8_movs) { site = "movsw"; seen |= 2; }
++        if (!(seen & 4) && UPD9002_IP == m8_stos) { site = "stosw"; seen |= 4; }
++    } else if (!(seen & 8) && UPD9002_IP == m8_leave) {
++        site = "exit";
++        seen |= 8;
++    }
++    if (!site) return;
++    memcpy(saved, regs, sizeof saved);
++    active = 1;
++    fprintf(observe, "m8 site=%s step=%llu high=%04x window=%u pc=%04x:%04x "
++            "cx=%u ss=%04x sp=%04x flags=%04x bank=%02x\n", site, steps, high_cs,
++            window, UPD9002_CS, UPD9002_IP, UPD9002_CX, UPD9002_SS, UPD9002_SP,
++            regs[13], regs[14]);
++    fflush(observe);
++    upd9002_core_interrupt(2);
++}
++
+ static void minix_step(void) {
+     unsigned rom;
+     if (!observe) {
+@@ -607,6 +671,10 @@
+         timing_init();
+         m5 = minix_option("MINIX_M5");
+         if (m5) {
++            m8 = minix_option("MINIX_M8");
++            m8_leave = m5_arg("MINIX_M8_LEAVE");
++            m8_movs = m5_arg("MINIX_M8_MOVS");
++            m8_stos = m5_arg("MINIX_M8_STOS");
+             bank = minix_bank();
+             done_ip = m5_arg("MINIX_M5DONE");
+             fail_ip = m5_arg("MINIX_M5FAIL");
+@@ -765,6 +833,7 @@
+ 		upd9002_intnum(1, (UINT16)(UPD9002_IP + (step_outcome == STEP_HALTED)));
+ 	}
+ 	upd9002_trace_step_end();
++	if (m8 && stage) m8_boundary();
+ }
+ 
+ void upd9002_core_reset(void) {
