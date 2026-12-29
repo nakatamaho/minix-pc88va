@@ -13,8 +13,10 @@ from m5guest import ROWS
 from test_system import expect, symbols
 
 
-def exercise(model, mm):
-    variant = "va-m5mm" if mm else "va-m5"
+def exercise(model, mm, *, variant=None, command=None, verify=None, finish=None,
+             expected_tv_irq=0):
+    variant = variant or ("va-m5mm" if mm else "va-m5")
+    command = command or ("/m5 high" if mm else "/m5 low")
     root = BASE/"build"/variant
     sym = symbols(root)
     os.environ.update(MINIX_OBSERVE="1", MINIX_M5="1",
@@ -22,7 +24,7 @@ def exercise(model, mm):
                       MINIX_VAFILL=sym["_vafill"][5:], MINIX_VASHIFT=sym["_vashift"][5:],
                       MINIX_PHYS_COPY=sym["_phys_co"][5:])
     script = f"""debug-script 1
-limit-frame 9500
+limit-frame {(finish or 6600) + 2900}
 counter timer {sym['_hwint00']}
 counter keyboard {sym['_hwint01']}
 counter sasi {sym['_hwint09']}
@@ -51,10 +53,10 @@ capture-tvram edit
 input-line mount /dev/fd1 /mnt
 wait-frame 3100
 capture-tvram mount
-input-line /m5 {'high' if mm else 'low'} && echo VERIFIED
+input-line {command} && echo VERIFIED
 wait-frame 5200
 capture-tvram midway
-wait-frame {6600 if mm else 5600}
+wait-frame {finish or (6600 if mm else 5600)}
 wait-pc {sym['_hwint00']} 1
 capture scroll registers tvram screen gvram
 input-line umount /dev/fd1; halt
@@ -66,10 +68,11 @@ exit
         floppy = Path(tmp)/"data.d88"
         floppy.write_bytes(data_disk())
         out = run(model, root/"minix.hdi", script, variant, 1800, floppy)
-    check(out, root, mm)
+    check(out, root, mm, verify, expected_tv_irq)
+    return out
 
 
-def check(out, root, mm):
+def check(out, root, mm, verify=None, expected_tv_irq=0):
     counts = {r[2]: int(r[3]) for r in (s.split("\t") for s in
               (out/"events.tsv").read_text().splitlines()) if r[0] == "counter"}
     print(counts)
@@ -102,8 +105,8 @@ def check(out, root, mm):
     floppy = check_floppy(out/"second.d88")
     if any(node.data != ROWS for node in (files["rows"], files["copy"], floppy["copy"])):
         raise ValueError("Guest file contents differ")
-    cs = segments(files["m5log"].data.decode(), mm)
-    observer(out, cs, mm, symbols(root))
+    cs = verify(files) if verify else segments(files["m5log"].data.decode(), mm)
+    observer(out, cs, mm, symbols(root), expected_tv_irq)
 
 
 def segments(log, mm):
@@ -132,7 +135,7 @@ def segments(log, mm):
     return code
 
 
-def observer(out, cs, mm, sym):
+def observer(out, cs, mm, sym, expected_tv_irq=0):
     lines = (out/"minix-observe.log").read_text().splitlines()
 
     def fields(line):
@@ -155,8 +158,9 @@ def observer(out, cs, mm, sym):
     stats = fields(summary)
     if (stats["bank"] != "44" or stats["stage"] != "1" or stats["armed"] != "1" or
             int(stats["tv_windows"]) < 1000 or not int(stats["dma"]) or
+            int(stats["tv_irq"]) != expected_tv_irq or
             any(int(stats[k]) for k in ("fail", "bad_fetch", "bad_bank", "bad_if",
-                                        "tv_open", "tv_irq", "tv_int", "tv_fetch", "dma_high"))):
+                                        "tv_open", "tv_int", "tv_fetch", "dma_high"))):
         raise ValueError("Invalid bank, DMA or interrupt observations")
     # ACK pc_even is the REP MOVS instruction in klib88.s phys_copy.
     transfers = [fields(line) for line in lines if line.startswith("m5kernel ")]
