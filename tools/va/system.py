@@ -1,4 +1,5 @@
 """Create a standalone i86 PC-88VA boot and root disk."""
+import sys
 import gzip
 import os
 from pathlib import Path
@@ -58,4 +59,9 @@ def filesystem(cross=CROSS, *, sasi=False):
 
 
 if __name__ == "__main__":
-    build((CROSS/"image").read_bytes(), OUT/"minix", filesystem())
+    if sys.argv[1:] == ["--tsp-probe"]:
+        OUT = BASE/"build/va-probe"
+        CROSS = OUT/"cross"
+    elif sys.argv[1:]:
+        raise SystemExit("Usage: system.py [--tsp-probe]")
+    build((CROSS/"image").read_bytes(), OUT/"minix", filesystem(CROSS))

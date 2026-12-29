@@ -1,0 +1,13 @@
+--- a/src/kernel/i8259.c
++++ b/src/kernel/i8259.c
+@@ -65,6 +65,10 @@
+ 	out_byte(INT2_CTLMASK, ~0);			/* IRQ 8-15 mask */
+   } else {
++	/* Stop firmware IRQs before the first task enables interrupts.
++	 * Drivers unmask their own lines after installing each vector. */
++	out_byte(INT_CTLMASK, 0xFF);
++	out_byte(INT2_CTLMASK, 0xFF);
+ 	/* Use the BIOS interrupt vectors in real mode.  We only reprogram the
+ 	 * exceptions here, the interrupt vectors are reprogrammed on demand.
+ 	 * SYS_VECTOR is the Minix system call for message passing.
+ 	 */

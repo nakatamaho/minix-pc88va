@@ -5,8 +5,9 @@ base=$PWD/tools/cross
 case ${1:-reference} in
     reference) out=$PWD/build/cross ;;
     va) out=$PWD/build/va/cross ;;
+    va-probe) out=$PWD/build/va-probe/cross ;;
     sasi) out=$PWD/build/va/sasi/cross ;;
-    *) echo "Usage: $0 [reference|va|sasi]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [reference|va|va-probe|sasi]" >&2; exit 2 ;;
 esac
 mkdir -p "$out/bin"
 exec 9>"$out/lock"
@@ -27,6 +28,10 @@ cp -R src/{kernel,mm,fs,tools} "$stage/src/"
 if [[ ${1:-reference} != reference ]]; then
     patch -s -d "$stage" -p1 --fuzz=0 < pc88va/va.patch
     cp pc88va/kernel/* "$stage/src/kernel/"
+    if [[ $1 == va-probe ]]; then
+        patch -s -d "$stage" -p1 --fuzz=0 < pc88va/tsp.patch
+        cp pc88va/tsp/probe.s "$stage/src/kernel/va.s"
+    fi
     if [[ $1 == sasi ]]; then
         patch -s -d "$stage" -p1 --fuzz=0 < pc88va/sasi.patch
         cp pc88va/sasi/wini.c "$stage/src/kernel/"

@@ -81,7 +81,7 @@ No graphics masks, latches, plane independence or MM capacity verified.
 
 | Item | Source or measured value |
 |---|---|
-| Byte I/O | BNN pp.39,75–76 §4.4.1 and 2.TXT. Read status/write command 0142h, write parameters 0146h. Check IBF and BUSY clear (mask 05h) before each byte. IDP p.31 status table. Bound waits for direct mode |
+| Byte I/O | BNN pp.39,75–76 §4.4.1 and 2.TXT. Read status/write command 0142h, write parameters 0146h. Wait for IBF and BUSY clear (05h) at command boundaries. For each parameter wait for IBF clear (01h). IDP p.31 status table. Bound all waits |
 | Initialization | IDP p.33 fig.19 and BNN pp.75–78 command table. SYNC 10h (14 bytes), DSPDEF 14h (6), optional ACTSCR 16h (1) and CURDEF 15h (1), DSPON 12h (3). DSPOFF 13h stops display. CURS 1Eh takes vertical then horizontal little-endian words |
 | Scan and text | Both shell captures show text table offset 7F00h, sprite table 7E00h, display and sprites enabled, 640×400, 20 scan lines per row, 160 bytes per row, first offset zero, attribute offset 8000h |
 | Font | 2.TXT 0148h and 4.TXT §4.2. ANKM selects ANK height, TD gates text, TVWM controls access. Font ROM data fetches uncounted |
@@ -114,3 +114,20 @@ Row0982 through Row1000 and the prompt. R2 sampled too early at frame
 5700 during output. R3 moved that capture to 6600 and delayed unmount
 and halt accordingly. These checks use decoded TVRAM. Cursor position,
 attributes, intermediate frames and interactive editing remain unchecked.
+
+
+## M1 follow-up to the BIOS measurements
+
+The BNN parameter example using 05h cannot be used literally with
+VAEG's CURS. On both models the first probe sent 1Eh and then timed
+out before the first parameter. IDP p.31 distinguishes the input buffer
+from outstanding execution. VAEG io/tsp.c sets BUSY in tsp_o142 and
+clears it when exec_curs consumes the complete parameter set. Keep
+the initial failed run as a negative control.
+
+The BIOS dumps use cursor descriptor 31 at TVRAM offset 7EF8h. Masking
+the first word to nine bits and the second to ten gives Y and X. Both
+models gave (X,Y) = (16,160) after login and (16,190) at the final prompt
+after the control, width and scroll cases. These are descriptor units
+with doubled vertical sprites. Prompt attribute bytes were 70h 00h.
+The checks concern descriptor state, not blink visibility.

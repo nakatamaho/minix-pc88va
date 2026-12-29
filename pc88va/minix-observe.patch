@@ -1,0 +1,266 @@
+--- a/cpu/upd9002/upd9002_core.c
++++ b/cpu/upd9002/upd9002_core.c
+@@ -293,6 +293,108 @@
+ 	step_outcome = STEP_HALTED;
+ }
+ 
++
++/* Test-only, one cold boot per process. No guest memory reads here. */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++extern void minix_perturb(void);
++static FILE *observe;
++static int checked, was_rom, forced_busy;
++static unsigned last_cs, last_ip;
++static unsigned long long steps, rom_steps, entries, tv_writes, status_reads,
++    commands, parameters, vectors[2][256], rom_vectors[2][256];
++unsigned long long minix_glyphs, minix_cpu_font_reads;
++int minix_observing;
++static unsigned last_target[2][256];
++
++static void minix_finish(void) {
++    unsigned j, v;
++    if (!observe) return;
++    for (j = 0; j < 2; j++) {
++        for (v = 0; v < 256; v++) {
++            if (vectors[j][v]) {
++                fprintf(observe, "vector %s %02x total=%llu rom=%llu last=%04x:%04x\n",
++                    j ? "irq" : "cpu", v, vectors[j][v], rom_vectors[j][v],
++                    last_target[j][v] >> 16, last_target[j][v] & 65535);
++            }
++        }
++    }
++    fprintf(observe, "end last=%04x:%04x steps=%llu rom_steps=%llu rom_entries=%llu "
++        "int83=%llu status=%llu commands=%llu params=%llu tv_writes=%llu "
++        "cpu_font_reads=%llu glyph_lookups=%llu\n",
++        last_cs, last_ip, steps, rom_steps, entries, vectors[0][0x83],
++        status_reads, commands, parameters, tv_writes, minix_cpu_font_reads, minix_glyphs);
++    fclose(observe);
++    observe = NULL;
++}
++
++static int minix_option(const char *key) {
++    const char *value = getenv(key);
++    return value && strcmp(value, "1") == 0;
++}
++
++static void minix_step(void) {
++    unsigned rom;
++    if (!observe) {
++        if (checked || UPD9002_CS != 0x1400 || UPD9002_IP != 0) return;
++        checked = 1;
++        if (!minix_option("MINIX_OBSERVE")) return;
++        observe = fopen("minix-observe.log", "w");
++        if (!observe) { perror("minix-observe.log"); exit(1); }
++        atexit(minix_finish);
++        minix_observing = 1;
++        forced_busy = minix_option("MINIX_BUSY");
++        fprintf(observe, "start 1400:0000 perturb=%d busy=%d\n",
++            minix_option("MINIX_PERTURB"), forced_busy);
++        if (minix_option("MINIX_PERTURB")) minix_perturb();
++    }
++    ++steps;
++    rom = ((CS_BASE + UPD9002_IP) & 0xfffff) >= 0xe0000;
++    rom_steps += rom;
++    if (rom && !was_rom && ++entries <= 16)
++        fprintf(observe, "rom %llu %04x:%04x -> %04x:%04x\n", steps,
++            last_cs, last_ip, UPD9002_CS, UPD9002_IP);
++    was_rom = rom;
++    last_cs = UPD9002_CS;
++    last_ip = UPD9002_IP;
++}
++
++static void minix_vector(unsigned irq, unsigned v) {
++    unsigned target;
++    if (!observe || v > 255) return;
++    target = ((unsigned)UPD9002_CS << 16) | UPD9002_IP;
++    if (!vectors[irq][v] || last_target[irq][v] != target)
++        fprintf(observe, "target %llu %s %02x %04x:%04x -> %04x:%04x\n",
++            steps, irq ? "irq" : "cpu", v, last_cs, last_ip, UPD9002_CS, UPD9002_IP);
++    last_target[irq][v] = target;
++    vectors[irq][v]++;
++    rom_vectors[irq][v] += ((CS_BASE + UPD9002_IP) & 0xfffff) >= 0xe0000;
++}
++
++unsigned minix_tsp(unsigned port, unsigned value) {
++    if (!observe) return value;
++    if (port == 0) {
++        status_reads++;
++        if (forced_busy) value |= 4;
++    } else if (port == 0x142) {
++        commands++;
++    } else {
++        parameters++;
++    }
++    if ((port && commands + parameters <= 256) || (!port && status_reads <= 16))
++        fprintf(observe, "tsp %llu %04x:%04x %s %03x %02x\n", steps, last_cs, last_ip,
++            port ? "out" : "in", port ? port : 0x142, value);
++    return value;
++}
++
++void minix_tv(unsigned addr, unsigned width, unsigned value) {
++    if (observe && ++tv_writes <= 32)
++        fprintf(observe, "tv %llu %04x:%04x %05x %u %04x\n", steps,
++            last_cs, last_ip, addr, width, value);
++}
++
+ void upd9002_core_step(void) {
+ 	UINT16 queue_ip;
+ 	UINT16 queue_cs;
+@@ -322,6 +424,7 @@
+ 	/* POPF/IRET enabling TF step the instruction after the restore. */
+ 	single_step = (UPD9002_FLAG & T_FLAG) != 0;
+ 	step_outcome = STEP_RETIRED;
++	minix_step();
+ 	upd9002_guest_trace_step_begin();
+ 	upd9002_trace_step_begin();
+ 	upd9002_step_start_cs = UPD9002_CS;
+@@ -632,6 +735,7 @@
+ 	UPD9002_IP = LOADINTELWORD(ptr + 0); // real mode!
+ 	UPD9002_CS = LOADINTELWORD(ptr + 2); // real mode!
+ 	CS_BASE = UPD9002_CS << 4;
++	minix_vector(0, vect);
+ 	UPD9002_WORKCLOCK(35);
+ }
+ 
+@@ -659,6 +763,7 @@
+ 		CS_BASE = UPD9002_CS << 4;
+ 		CPU_COMPAT_MODE = UPD9002_COMPAT_NATIVE;
+ 		CPU_COMPAT_RETURN_PENDING = 1;
++		minix_vector(1, vect);
+ 		UPD9002_WORKCLOCK(49);
+ 		return;
+ 	}
+@@ -678,6 +783,7 @@
+ 	UPD9002_IP = LOADINTELWORD(ptr + 0); // real mode!
+ 	UPD9002_CS = LOADINTELWORD(ptr + 2); // real mode!
+ 	CS_BASE = UPD9002_CS << 4;
++	minix_vector(1, vect);
+ 	UPD9002_WORKCLOCK(49);
+ }
+ 
+--- a/io/tsp.c
++++ b/io/tsp.c
+@@ -458,6 +458,20 @@
+ /*
+ Read the TSP status register.
+ */
++
++extern unsigned minix_tsp(unsigned port, unsigned value);
++
++void minix_perturb(void) {
++    BYTE *sprite = textmem + tsp.sprtable + 8 * tsp.curn;
++    /* Move the visible start and sprite. Redirect to a valid but shifted table. */
++    STOREINTELWORD(textmem + tsp.texttable + 16, 160);
++    STOREINTELWORD(sprite, (LOADINTELWORD(sprite) & ~511u) | 90u);
++    STOREINTELWORD(sprite+2, (LOADINTELWORD(sprite+2) & ~1023u) | 280u);
++    memmove(textmem + 0x7000, textmem + tsp.texttable, 256);
++    tsp.texttable = 0x7000;
++    textmem_dirty = tsp_dirty = TRUE;
++}
++
+ static REG8 IOINPCALL tsp_i142(UINT port) {
+ 	REG8 dat;
+ 	UINT32 now;
+@@ -476,7 +490,7 @@
+ 	if (ibf_held) {
+ 		dat |= STATUS_IBF;
+ 	}
+-	return dat;
++	return (REG8)minix_tsp(0, dat);
+ }
+ 
+ /*
+@@ -498,6 +512,7 @@
+ Write a TSP command.
+ */
+ static void IOOUTCALL tsp_o142(UINT port, REG8 dat) {
++	minix_tsp(port, dat);
+ 	TRACEOUT(("tsp: command: 0x%.2x", dat));
+ 
+ 	tsp.cmd = dat;
+@@ -620,6 +635,7 @@
+ Write a TSP parameter byte.
+ */
+ static void IOOUTCALL tsp_o146(UINT port, REG8 dat) {
++	minix_tsp(port, dat);
+ 	TRACEOUT(("tsp: parameter: 0x%.2x", dat));
+ 	/*
+ 	if (tsp.recvdatacnt) {
+--- a/memoryva/memoryva.c
++++ b/memoryva/memoryva.c
+@@ -26,6 +26,10 @@
+  */
+ 
+ #include "compiler.h"
++
++extern int minix_observing;
++extern unsigned long long minix_cpu_font_reads;
++extern void minix_tv(unsigned addr, unsigned width, unsigned value);
+ #include "io/pc8001_video.h"
+ #include "cpucore.h"
+ #include "machine/pccore.h"
+@@ -435,6 +439,7 @@
+ 	if ((address - CPUADDR_SYSM) >= tvram_size()) {
+ 		return;
+ 	}
++	minix_tv(address, 1, value);
+ 	textmem[address - CPUADDR_SYSM] = (BYTE)value;
+ 	textmem_dirty = TRUE;
+ }
+@@ -538,6 +543,7 @@
+ 	if (offset >= tvram_size()) {
+ 		return;
+ 	}
++	minix_tv(address, 1 + (offset + 1 < tvram_size()), value);
+ 	textmem[offset] = (BYTE)value;
+ 	if ((offset + 1) < tvram_size()) {
+ 		textmem[offset + 1] = (BYTE)(value >> 8);
+@@ -611,10 +617,12 @@
+ }
+ 
+ static REG8 MEMCALL knj1_rd(UINT32 address) {
++	if (minix_observing) minix_cpu_font_reads++;
+ 	return (fontmem[address - CPUADDR_SYSM]);
+ }
+ 
+ static REG8 MEMCALL knj2_rd(UINT32 address) {
++	if (minix_observing) minix_cpu_font_reads++;
+ 	if (address >= (CPUADDR_BACKUP + BACKUPMEMORY_SIZE)) {
+ 		return (0xff);
+ 	}
+@@ -766,10 +774,12 @@
+ }
+ 
+ static REG16 MEMCALL knj1w_rd(UINT32 address) {
++	if (minix_observing) minix_cpu_font_reads++;
+ 	return (read_pair16(knj1_rd, address));
+ }
+ 
+ static REG16 MEMCALL knj2w_rd(UINT32 address) {
++	if (minix_observing) minix_cpu_font_reads++;
+ 	return (read_pair16(knj2_rd, address));
+ }
+ 
+--- a/vram/maketextva.c
++++ b/vram/maketextva.c
+@@ -11,6 +11,9 @@
+ */
+ 
+ #include "compiler.h"
++
++extern int minix_observing;
++extern unsigned long long minix_glyphs;
+ #include "cpucore.h"
+ #include "machine/pccore.h"
+ #include "iocore.h"
+@@ -321,6 +324,7 @@
+ 			work.allzero = FALSE;
+ #endif
+ 
++			if (minix_observing) minix_glyphs++;
+ 			font = cgromva_font(hccode);
+ 			fontw = cgromva_width(hccode);
+ 			fonth = (videova.txtmode & 0x04) ? 8 : 16;

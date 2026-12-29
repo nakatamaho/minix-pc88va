@@ -47,3 +47,10 @@ test-sasi: sasi build/va/sasi/machine
 	python3 tools/va/test_sasi.py
 test-sasi-vaeg: sasi
 	python3 tools/va/test_sasi_vaeg.py
+
+.PHONY: va-tsp-probe test-va-tsp-probe
+va-tsp-probe:
+	tools/cross/build.sh va-probe
+	python3 tools/va/system.py --tsp-probe
+test-va-tsp-probe: va-tsp-probe
+	python3 tools/va/test_tsp_probe.py
