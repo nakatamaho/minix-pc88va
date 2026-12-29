@@ -130,7 +130,7 @@ def archive(data):
         pos += size + (size & 1)
 
 
-def check_build(disk):
+def check_build(disk, *, m5=False):
     files = check_disk(disk, active=True)
     for lib in LIBS:
         if list(archive(files["usr/lib/"+lib].data)) != list(archive(files["usr/src/lib/"+lib].data)):
@@ -157,8 +157,10 @@ def check_build(disk):
     src = CROSS/"root/usr/src"
     objects = [p.relative_to(src).as_posix() for d in ("kernel","mm","fs")
                for p in (src/d).glob("*.o")]
-    if len(objects) != 69:
-        raise ValueError(f"Expected 69 i86 kernel, MM and FS objects, found {len(objects)}")
+    direct = {"kernel/direct.o", "kernel/m5.o"}
+    expected = 71 if m5 else 69
+    if len(objects) != expected or direct.intersection(objects) != (direct if m5 else set()):
+        raise ValueError(f"Expected {expected} i86 kernel, MM and FS objects (m5={m5}), found {len(objects)}")
     for path in objects + PROGRAMS:
         if files["usr/src/"+path].data != (src/path).read_bytes():
             raise ValueError(f"Native and cross builds differ: {path}")

@@ -49,7 +49,12 @@ static void type(const char *s)
     }
 }
 
-static void console(u8 ch)
+static u8 tvram[65536];
+static int m5;
+u8 *machine_tvram;
+unsigned machine_put_cs, machine_put_ip = 0x10000;
+
+void machine_console(u8 ch)
 {
     static size_t length;
     if (ch != '\r') putchar(ch);
@@ -75,7 +80,8 @@ static void console(u8 ch)
 int machine_bios(unsigned vector)
 {
     if (vector == 0x83 && !(cpu.r[AX] >> 8)) {
-        console(cpu.r[DX]);
+        if (m5 && cpu.seg[CS] != 0x7000) fail("unexpected BIOS console");
+        machine_console(cpu.r[DX]);
         return 1;
     }
     if (vector == 0x81 && (cpu.r[AX] >> 8) == 0x81 && cpu.r[BX] == 0x8000) {
@@ -128,6 +134,10 @@ static void transfer(void)
 
 void machine_out(u16 port, u8 value)
 {
+    if (m5 && port == 0x153) {
+        if (value != 0x41 && value != 0x44) fail("unexpected selector");
+        machine_tvram = value == 0x41 ? tvram : NULL;
+    }
     ports[port] = value;
     switch (port) {
     case 0x80:
@@ -149,6 +159,7 @@ void machine_out(u16 port, u8 value)
 unsigned machine_in(u16 port)
 {
     u8 b;
+    if (m5 && port == 0x142) return 0; /* TSP always ready */
     switch (port) {
     case 0x80:
         if (phase == 0xac) {
@@ -210,8 +221,12 @@ int main(int argc, char **argv)
 {
     char cmdline[256];
     test_retry = argc == 5 && !strcmp(argv[4],"--test-retry");
-    if ((argc != 4 && !test_retry) || strlen(argv[3]) > 190) {
-        fprintf(stderr,"Usage: %s source.hdi new.hdi 'command' [--test-retry]\n",argv[0]);
+    char extra;
+    m5 = argc == 6 && !strcmp(argv[4],"--m5") &&
+         sscanf(argv[5],"%4x:%4x%c",&machine_put_cs,&machine_put_ip,&extra) == 2;
+    if (m5) machine_out(0x153,0x41);
+    if ((argc != 4 && !test_retry && !m5) || strlen(argv[3]) > 190) {
+        fprintf(stderr,"Usage: %s source.hdi new.hdi 'command' [--test-retry | --m5 _va_put_CS:IP]\n",argv[0]);
         return 2;
     }
     FILE *in = fopen(argv[1],"rb");

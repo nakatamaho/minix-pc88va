@@ -32,6 +32,8 @@ static _Noreturn void fault(const char *reason)
 static inline u8 *bank(int seg)
 {
 #ifdef I86_SYSTEM
+    extern u8 *machine_tvram;
+    if (S[seg] == 0xa000 && machine_tvram) return machine_tvram;
     return memory + S[seg]*16;
 #else
     if (S[seg] == 0) return cpu.data;
@@ -272,6 +274,10 @@ void run(void)
             int vector = machine_event();
             if (vector >= 0) enter_interrupt(vector);
         }
+        extern unsigned machine_put_cs, machine_put_ip;
+        extern void machine_console(u8 ch);
+        if (IP == machine_put_ip && S[CS] == machine_put_cs)
+            machine_console(load(SS, R[SP]+2, 0));
         shadow = 0;
 #endif
         start = IP;
@@ -388,6 +394,10 @@ void run(void)
         case 0xcf: IP = pop(); S[CS] = pop(); F = pop(); break;
         case 0xe4: case 0xec: setreg(AX,0,machine_in(op == 0xe4 ? fetch() : R[DX])); break;
         case 0xe6: case 0xee: machine_out(op == 0xe6 ? fetch() : R[DX],R[AX]); break;
+        case 0xef:
+            machine_out(R[DX],R[AX]);
+            machine_out(R[DX]+1,R[AX]>>8);
+            break;
         case 0xf4: machine_halt(); break;
         case 0xfa: F &= ~0x200; break;
         case 0xfb: F |= 0x200; break;
