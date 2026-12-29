@@ -149,3 +149,35 @@ The native menu build also matched all five cross-built outputs. Both
 models booted the installed slot at 896 KiB, compiled and ran hello.c
 and halted with zero ROM entries after handoff. The timeout on the
 seed selected 640 KiB on both models.
+
+## Full native build on the fixed 896 KiB SASI disk
+
+```sh
+python3 -Bu tools/guest.py 'cd /usr/src && make buildworld kernel && make installkernel' --timeout 10800 >build/world.log 2>&1
+disk="$(head -n1 build/world.log)/guest.hdi"
+python3 tools/check.py --installed "$disk"
+python3 tools/guest.py --disk "$disk" 'uname -a && df && cc hello.c -o hello && ./hello'
+python3 tools/boot.py sasi --installed --disk "$disk"
+```
+
+The batch run took about 72 minutes. It reported LIBRARIES_OK,
+COMMANDS_OK, BUILDWORLD_OK, KERNEL_OK, a 174 KiB guest installation
+with sum a658, VA_STATUS=0 and a clean halt. There were 1026938 reads,
+165335 writes and zero resets. The build covers 23 library directories,
+boot tools, 36 command directories, inet, keymaps and ps. The build
+leaves these products under /usr/src and uses the installed toolchain
+and libraries. Only the boot slot was installed. The rebooted guest
+reported 12900 KiB free and ran a newly compiled program.
+
+The long run started on the earlier fixed disk with -m in the initial
+kernel build. The files on the two seed filesystems had identical
+contents except for boot.va. The original world disk passed fsck.
+For comparison with the final seed, the IPL and boot.va were replaced
+on a temporary verification copy only. The installed slot and all five
+native outputs matched the final cross build. The commands above use
+the final seed directly.
+
+Both VAEG models rebooted independent copies of the unmodified world
+disk with guest=1, base=0 and fallback=0. Each ran uname and compiled
+and executed hello.c. From kernel entry to halt both recorded zero
+ROM instructions, ROM entries and INT 83h calls.
