@@ -110,16 +110,21 @@ omits archive drag and drop and librashader. ROMs are excluded.
 
 ### Windows verification
 
-With Python 3 and the two path variables above, run the following inside
-the extracted directory. Each test creates a new disk and export and
-prints its output directory. Keep the logs and TVRAM captures for review.
+Extract the kit to a writable local NTFS folder. With Python 3 installed,
+run this in cmd.exe from that folder, using your own ROM directory.
 
 ```bat
-python test_host.py va --remount
-python test_host.py va2 --write --remount
+test-host.cmd "C:\VAEG\roms"
 ```
 
-These tests also work in the Linux source tree with `python3 tools/test_host.py`
+The command runs VA read-only and VA2 writable tests, both with remount.
+Each gets its own disk copy and empty export. Allow about 100 MB of free
+space. The command prints the name of a new `host-results-*.json` file.
+It contains the OS version, test results, hashes, captured guest text and
+debug events. ROMs, disk images, directory paths and raw memory dumps
+are excluded. Keep the per-test directories locally for diagnosis.
+
+These tests also work in the Linux source tree with `python3 tools/test_host.py suite`
 and the patched VAEG. The second mount repeats the binary comparison and
 then releases the share again.
 

@@ -1,6 +1,8 @@
 """Exercise VAEG HOSTDRV from a disposable MINIX disk and private export."""
 import argparse
+import hashlib
 import json
+import platform
 import os
 from pathlib import Path
 import shutil
@@ -20,7 +22,7 @@ import emulate
 DATA = bytes(range(256)) * 37 + b"END"
 
 
-def run(model, write, remount):
+def run(model, write, remount, result=None):
     if PACKAGED:
         sym = json.loads((ROOT / "host-symbols.json").read_text())
         image = ROOT / "minix.hdi"
@@ -94,24 +96,33 @@ exit
         args.append("--hostdrv-write")
     if remount:
         args.append("--hostdrv-remount")
+    if result is not None:
+        result["emulator_sha256"] = hashlib.sha256(Path(args[0]).read_bytes()).hexdigest()
+        result["disk_sha256"] = hashlib.sha256(image.read_bytes()).hexdigest()
+        result["model"] = model
+        result["write"] = write
     with (out/"run.log").open("wb") as log:
         subprocess.run(args,cwd=out,env=dict(os.environ,SDL_VIDEODRIVER="dummy",SDL_AUDIODRIVER="dummy"),
                        stdout=log,stderr=subprocess.STDOUT,check=True,timeout=1200)
-    verify(out, write, remount)
+    verify(out, write, remount, result)
     print(model, "HOSTDRV OK")
 
 
-def verify(out, write, remount):
+def verify(out, write, remount, result=None):
     share = out / "share"
     listing = emulate.screen(out/"listing")
     busy = emulate.screen(out/"busy")
     end = emulate.screen(out/"end")
     print(listing, busy, end, sep="\n",flush=True)
-    if "cannot open" in listing or "busy" not in busy.lower():
+    events = (out / "events.tsv").read_text().splitlines()
+    if result is not None:
+        result.update(listing=listing, busy=busy, end=end, events=events)
+    if "cannot open" in listing or "umount: Resource busy" not in busy:
         raise ValueError("Unexpected mount or busy unmount result")
     if not write and "Read-only file system" not in busy:
         raise ValueError("Expected a read-only file system error")
-    if not any(line.endswith("\tpanic\t0") for line in (out/"events.tsv").read_text().splitlines()):
+    counters = [line.split("\t")[2:] for line in events if line.startswith("counter\t")]
+    if counters != [["panic", "0"]]:
         raise ValueError("Expected zero panics")
     if "HELLO.TXT" not in listing or "HELLO_FROM_HOST" not in listing.splitlines():
         raise ValueError("Host directory listing or read failed")
@@ -130,10 +141,46 @@ def verify(out, write, remount):
         raise ValueError("Host data mismatch")
 
 
+    if result is not None:
+        result["input_sha256"] = hashlib.sha256(DATA).hexdigest()
+        result["output_sha256"] = hashlib.sha256(matches[0].read_bytes()).hexdigest() if write else None
+
+
+def suite():
+    if not os.environ.get("VAEG_ROMS") or not Path(os.environ["VAEG_ROMS"]).is_dir():
+        raise SystemExit("Set VAEG_ROMS to your local ROM directory")
+    report = {"os": platform.system(), "version": platform.version(), "tests": []}
+    with tempfile.NamedTemporaryFile(mode="w", prefix="host-results-", suffix=".json",
+                                     dir=ROOT if PACKAGED else ROOT / "build",
+                                     encoding="utf-8", delete=False) as log:
+        print("Report", log.name, flush=True)
+        for model, write in (("va", False), ("va2", True)):
+            result = {"model": model, "write": write, "passed": False}
+            report["tests"].append(result)
+            try:
+                run(model, write, True, result)
+                result["passed"] = True
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                result["failure"] = type(exc).__name__
+                print(model, "failed", exc, flush=True)
+            finally:
+                log.seek(0)
+                json.dump(report, log, indent=2)
+                log.truncate()
+                log.flush()
+    if not all(case["passed"] for case in report["tests"]):
+        raise SystemExit(1)
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("model",choices=["va","va2"])
+    parser.add_argument("model",choices=["va","va2","suite"])
     parser.add_argument("--write",action="store_true")
     parser.add_argument("--remount", action="store_true")
     opts=parser.parse_args()
-    run(opts.model, opts.write, opts.remount)
+    if opts.model == "suite":
+        if opts.write or opts.remount:
+            parser.error("suite selects write and remount settings automatically")
+        suite()
+    else:
+        run(opts.model, opts.write, opts.remount)

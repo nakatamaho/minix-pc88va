@@ -33,7 +33,8 @@ def package(platform):
                        Path(emulate.__file__), exe):
             z.write(source, source.name)
         z.writestr("host-symbols.json", json.dumps(pc))
-        z.writestr("run-host.cmd", (ROOT / "run-host.cmd").read_text().replace("\n", "\r\n"))
+        for launcher in ("run-host.cmd", "test-host.cmd"):
+            z.writestr(launcher, (ROOT / launcher).read_text().replace("\n", "\r\n"))
     with zipfile.ZipFile(target) as z:
         if z.testzip() is not None:
             raise ValueError("ZIP verification failed")
