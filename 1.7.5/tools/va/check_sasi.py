@@ -17,33 +17,33 @@ LIBS = "libc.a libd.a libe.a libfp.a end.a libcurses.a libedit.a liby.a".split()
 PROGRAMS = "kernel/kernel mm/mm fs/fs tools/init tools/ps tools/image".split()
 
 
-def metadata():
-    return json.loads((OUT/"minix.json").read_text())
+def metadata(out=OUT):
+    return json.loads((out/"minix.json").read_text())
 
 
-def check_disk(disk, *, active=False, pristine=False):
+def check_disk(disk, *, active=False, pristine=False, out=OUT):
     data = disk.read_bytes()
     raw = data[HDI_HEADER:]
     if (len(raw) != HDI_BLOCKS*BLOCK or
             struct.unpack_from("<6I", data, 8) != (HDI_HEADER, len(raw), *HDI_GEOMETRY)):
         raise ValueError(f"{disk}: expected 615 x 8 x 33 x 256 HDI")
-    if pristine and raw != (OUT/"minix.img").read_bytes():
+    if pristine and raw != (out/"minix.img").read_bytes():
         raise ValueError("HDI does not match the raw disk")
     # Check a separate raw file even when inspecting a persistent work disk.
-    with tempfile.NamedTemporaryFile(dir=OUT) as tmp:
+    with tempfile.NamedTemporaryFile(dir=out) as tmp:
         tmp.write(raw)
         tmp.flush()
         subprocess.run(["fsck.minix", "-f", tmp.name], check=True)
     files = readfs(raw)
-    ipl = (OUT/"minix.ipl").read_bytes()
+    ipl = (out/"minix.ipl").read_bytes()
     if (ipl != raw[:BLOCK] or ipl[510:512] != b"\x55\xaa" or
             ipl[-2:] != b"\x55\xaa" or b"rootdev=768\0" not in ipl):
         raise ValueError("Wrong SASI IPL")
     if files["dev/hd0"].dev != 0x300 or not stat.S_ISBLK(files["dev/hd0"].mode):
         raise ValueError("Expected /dev/hd0 (3,0)")
-    info = metadata()
+    info = metadata(out)
     boot = info["boot"]
-    payload, procs = layout((CROSS/"image").read_bytes())
+    payload, procs = layout((out/"cross/image").read_bytes())
     start = boot["FIRST"]*BLOCK
     if (boot.get("SASI") != 1 or boot["KCS"] != KCS or boot["KDS"] != procs["kernel"]["ds"]
             or info["processes"] != procs or boot["BLOCKS"]*BLOCK != len(payload)

@@ -4,6 +4,10 @@ PC-88VA 用の MINIX 1.7.5 i86 版。VAEG の VA と VA2 で、40 MB SASI HDD �
 
 このページのホスト側のコマンドは、リポジトリのルートから `cd 1.7.5` で移動してから実行する。[起動時にメモリ容量を選択する実験版](docs/memopt.md)も用意している。
 
+## VAEG のホストフォルダー共有
+
+[Linux・Windows 用 HOSTDRV 専用版](docs/host.md) は `make host` で作成する。Linux では `./run-pc88va.sh va2 host "$HOME/va-share"` で既存フォルダーを選び、root で `mount -r /dev/host /host` を実行する。書き込みには起動時の `--write` と `mount /dev/host /host` が必要。
+
 ## 40 MB HDD でセルフビルドする
 
 Linux 上で配布物のリポジトリを `../../minix` に置き、手元の VAEG と ROM の場所を指定する。DOS は不要。

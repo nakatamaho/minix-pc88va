@@ -3,9 +3,22 @@
 set -euo pipefail
 model=${1:-va}
 media=${2:-2hd}
+share=()
+if [[ $media == host ]]; then
+    if (( $# < 3 || $# > 4 )) || [[ -z $3 || ! -d $3 ]] ||
+            { (( $# == 4 )) && [[ $4 != --write ]]; }; then
+        echo "Usage: $0 va|va2 host directory [--write]" >&2
+        exit 2
+    fi
+    share=(--hostdrv-dir "$(realpath -- "$3")")
+    if [[ ${VAEG_REMOUNT:-0} == 1 ]]; then share+=(--hostdrv-remount); fi
+    if (( $# == 4 )); then share+=(--hostdrv-write); fi
+    set -- "$model" "$media"
+fi
 if (( $# > 2 )) || [[ $model != va && $model != va2 ]] ||
-        [[ $media != 2hd && $media != sasi && $media != self ]]; then
+        [[ $media != 2hd && $media != sasi && $media != host && $media != self ]]; then
     echo "Usage: $0 [va|va2] [2hd|sasi|self]" >&2
+    echo "       $0 va|va2 host directory [--write]" >&2
     exit 2
 fi
 : "${VAEG_ROMS:?Set VAEG_ROMS to your local ROM directory}"
@@ -15,6 +28,7 @@ out=$here/build/va
 case $media in
     2hd)  seed=minix.d88; disk=work-$model.d88; target=va ;;
     sasi) out=$out/sasi; seed=minix.hdi; disk=work-$model.hdi; target=sasi ;;
+    host) out=$here/build/host; seed=minix.hdi; disk=work-$model.hdi; target=host ;;
     self) out=$out/sasi; seed=self.hdi; disk=self-$model.hdi; target=test-sasi ;;
 esac
 mkdir -p "$out"
@@ -44,4 +58,4 @@ else
     args=(--cfg "$cfg" --bkupmem "$disk.dat" --fdd1 none --fdd2 none
           --sasi1 "$disk" --sasi2 none)
 fi
-"$vaeg" --model "$model" --roms "$VAEG_ROMS" "${args[@]}"
+"$vaeg" --model "$model" --roms "$VAEG_ROMS" "${args[@]}" "${share[@]}"

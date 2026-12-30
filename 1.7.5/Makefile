@@ -72,3 +72,25 @@ va-graphics va-alias:
 va-m5 va-m5mm va-memopt:
 	tools/cross/build.sh $@
 	python3 tools/va/sasi.py $@
+
+.PHONY: host
+host:
+	tools/cross/build.sh host
+	python3 tools/va/sasi.py host
+
+HOST_TOOLS = ../2.0.4/tools
+HOST_VAEG = $(abspath ../2.0.4/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg)
+.PHONY: check-host self-host vaeg-host test-host host-linux host-win
+check-host: host
+	python3 tools/va/check_host.py
+self-host: host build/va/sasi/machine
+	python3 tools/va/check_host.py --install
+vaeg-host:
+	$(HOST_TOOLS)/vaeg-host.sh linux
+test-host: check-host vaeg-host
+	VAEG="$(HOST_VAEG)" python3 $(HOST_TOOLS)/test_host.py suite --minix175
+host-linux: check-host vaeg-host
+	python3 $(HOST_TOOLS)/host_bundle.py linux --minix175
+host-win: check-host
+	$(HOST_TOOLS)/vaeg-host.sh windows
+	python3 $(HOST_TOOLS)/host_bundle.py windows --minix175

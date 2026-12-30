@@ -4,26 +4,28 @@ import json
 import tarfile
 from pathlib import Path
 import zipfile
-from disk import ROOT, symbols
+from disk import ROOT
+from host import host_target
 import emulate
 
 
-def package(platform):
-    folder = ROOT / "build/host"
+def package(platform, legacy=False):
+    base, names = host_target(legacy)
+    prefix = "minix175" if legacy else "minix204"
+    folder = base / "build/host"
     vaeg = ROOT / "build/vaeg-host"
-    common = (ROOT / "LICENSE", ROOT / "docs/host.md",
+    common = (ROOT / "LICENSE", base / "docs/host.md",
               ROOT / "pc88va/host/vaeg-remount.patch", vaeg / "LICENSES/legacy-vaeg.txt")
     if platform == "linux":
-        target = folder / "minix204-host-linux.tar.gz"
+        target = folder / f"{prefix}-host-linux.tar.gz"
         with tarfile.open(target, "w:gz") as archive:
-            for source in (*common, ROOT / "run-pc88va.sh",
+            for source in (*common, base / "run-pc88va.sh",
                            vaeg / "build/linux-ci-gcc/sdl2/vaeg"):
                 archive.add(source, arcname=source.name)
             archive.add(folder / "minix.hdi", arcname="build/host/minix.hdi")
         print(target)
         return
-    target = folder / "minix204-host-win.zip"
-    names = symbols("host")
+    target = folder / f"{prefix}-host-win.zip"
     pc = {name: names[name] for name in ("_panic", "_hwint00", "_va_halt")}
     exe = vaeg / "build/mingw-cross/sdl2/vaeg.exe"
     if not exe.is_file():
@@ -44,4 +46,6 @@ def package(platform):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=("windows", "linux"), default="windows", nargs="?")
-    package(parser.parse_args().platform)
+    parser.add_argument("--minix175", action="store_true")
+    args = parser.parse_args()
+    package(args.platform, args.minix175)

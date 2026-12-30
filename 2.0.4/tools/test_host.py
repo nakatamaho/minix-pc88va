@@ -15,7 +15,8 @@ PACKAGED = (HERE / "host-symbols.json").is_file()
 if PACKAGED:
     ROOT = HERE
 else:
-    from disk import ROOT, symbols
+    from disk import ROOT
+    from host import host_target
 import emulate
 
 
@@ -28,7 +29,7 @@ def run(model, write, remount, result=None):
         image = ROOT / "minix.hdi"
         parent = ROOT
     else:
-        sym = symbols("host")
+        _, sym = host_target(ROOT.name == "1.7.5")
         parent = ROOT / "build"
         image = parent / "host/minix.hdi"
     out = Path(tempfile.mkdtemp(prefix="host-", dir=parent))
@@ -119,8 +120,17 @@ def verify(out, write, remount, result=None):
         result.update(listing=listing, busy=busy, end=end, events=events)
     if "cannot open" in listing or "umount: Resource busy" not in busy:
         raise ValueError("Unexpected mount or busy unmount result")
-    if not write and "Read-only file system" not in busy:
-        raise ValueError("Expected a read-only file system error")
+    mode = "read-write" if write else "read-only"
+    if f"/dev/host is {mode} mounted on /host" not in listing.splitlines():
+        raise ValueError("Unexpected host mount mode")
+    if not write:
+        # The 1.7.5 shell does not print errno for redirection failures.
+        if "MINIX 1.7.5 for PC-88VA" in listing:
+            denied = "/host/out.bin: cannot create" in busy.splitlines()
+        else:
+            denied = "cannot create /host/out.bin: Read-only file system" in busy.splitlines()
+        if not denied:
+            raise ValueError("Expected the guest shell to reject output creation")
     counters = [line.split("\t")[2:] for line in events if line.startswith("counter\t")]
     if counters != [["panic", "0"]]:
         raise ValueError("Expected zero panics")
@@ -177,7 +187,11 @@ if __name__=="__main__":
     parser.add_argument("model",choices=["va","va2","suite"])
     parser.add_argument("--write",action="store_true")
     parser.add_argument("--remount", action="store_true")
+    if not PACKAGED:
+        parser.add_argument("--minix175", action="store_true")
     opts=parser.parse_args()
+    if not PACKAGED and opts.minix175:
+        ROOT = ROOT.parent / "1.7.5"
     if opts.model == "suite":
         if opts.write or opts.remount:
             parser.error("suite selects write and remount settings automatically")

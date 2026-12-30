@@ -1,5 +1,7 @@
 """Install MINIX 1.7.5 i86 sources, tools and the VA kernel on a SASI HDI."""
+import os
 import struct
+import sys
 from dataclasses import replace
 from media import BASE, Node, build
 from system import filesystem
@@ -9,8 +11,13 @@ CROSS = OUT/"cross"
 PORT = BASE/"pc88va/sasi"
 
 
-def development():
-    files = filesystem(CROSS, sasi=True)
+def development(offline=False):
+    if offline:
+        from host_seed import seed
+        files = seed()
+        files["usr/bin/ps"].data = (CROSS/"root/usr/src/tools/ps").read_bytes()
+    else:
+        files = filesystem(CROSS, sasi=True)
 
     def put(name, data, mode=0o100644):
         files[name] = Node(mode, 0, 0, 840000000, data)
@@ -36,6 +43,8 @@ def development():
                     files[name].data = p.read_bytes()
                 else:
                     put(name, p.read_bytes())
+    if offline:
+        return files
     # CMD.TAZ also contains two stale, unused objects next to the ash
     # sources. Its Makefile builds the actual objects under ash/bltin.
     for name in ("echo.o", "expr.o"):
@@ -64,13 +73,19 @@ def development():
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("variant", nargs="?", choices=("va-m5", "va-m5mm", "va-memopt"))
+    parser.add_argument("variant", nargs="?", choices=("va-m5", "va-m5mm", "va-memopt", "host"))
     variant = parser.parse_args().variant
     if variant:
         OUT = BASE/"build"/variant
         CROSS = OUT/"cross"
-    files = development()
-    if variant:
+    files = development(variant == "host" and bool(os.getenv("VA175_SEED")))
+    if variant == "host":
+        sys.path.insert(0, str(BASE.parent/"2.0.4/tools"))
+        import host
+        host.install(files, CROSS)
+        files["dev/host"] = Node(0o60600, 0, 0, 840000000, dev=0x0f00)
+        files["host"] = Node(0o40555, 0, 0, 840000000)
+    elif variant:
         from m5guest import install
         install(files, CROSS)
     build((CROSS/"image").read_bytes(), OUT/"minix", files, sasi=True)

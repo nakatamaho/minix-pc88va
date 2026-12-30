@@ -5,16 +5,20 @@ base=$PWD/tools/cross
 case ${1:-reference} in
     reference) out=$PWD/build/cross ;;
     va) out=$PWD/build/va/cross ;;
-    va-probe|va-direct|va-graphics|va-alias|va-m5|va-m5mm|va-memopt) out=$PWD/build/$1/cross ;;
+    va-probe|va-direct|va-graphics|va-alias|va-m5|va-m5mm|host|va-memopt) out=$PWD/build/$1/cross ;;
     sasi) out=$PWD/build/va/sasi/cross ;;
-    *) echo "Usage: $0 [reference|va|va-probe|va-direct|va-graphics|va-alias|va-m5|va-m5mm|va-memopt|sasi]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [reference|va|va-probe|va-direct|va-graphics|va-alias|va-m5|va-m5mm|host|va-memopt|sasi]" >&2; exit 2 ;;
 esac
 mkdir -p "$out/bin"
 exec 9>"$out/lock"
 flock -n 9 || { echo "Another cross build is in progress" >&2; exit 1; }
 export I86_ROOT=$out/root I86_RUN=$out/i86-run
 "${HOSTCC:-cc}" -std=c11 -O3 -Wall -Wextra "$base/i86.c" "$base/minix.c" -o "$I86_RUN"
-python3 "$base/sysroot.py" "$I86_ROOT"
+if [[ ${1:-reference} == host && -n ${VA175_SEED:-} ]]; then
+    PYTHONPATH="$base" python3 tools/va/host_seed.py "$I86_ROOT"
+else
+    python3 "$base/sysroot.py" "$I86_ROOT"
+fi
 for name in cc install installboot; do
     ln -sf "$base/tool" "$out/bin/$name"
 done
@@ -29,7 +33,7 @@ if [[ ${1:-reference} != reference ]]; then
     patch -s -d "$stage" -p1 --fuzz=0 < pc88va/va.patch
     cp pc88va/kernel/* "$stage/src/kernel/"
     m5=false
-    if [[ $1 == va-m5* || $1 == va-memopt ]]; then m5=true; fi
+    if [[ $1 == va-m5* || $1 == va-memopt || $1 == host ]]; then m5=true; fi
     if [[ $1 == va-probe || $1 == va-direct || $1 == va-graphics || $1 == va-alias || $m5 == true ]]; then
         patch -s -d "$stage" -p1 --fuzz=0 < pc88va/tsp.patch
         if [[ $1 == va-probe ]]; then
@@ -60,9 +64,16 @@ if [[ ${1:-reference} != reference ]]; then
         if [[ $1 == va-memopt ]]; then
             patch -s -d "$stage" -p1 --fuzz=0 < pc88va/memopt.patch
         fi
-        if [[ $1 == va-m5mm || $1 == va-memopt ]]; then
+        if [[ $1 == host || $1 == va-m5mm || $1 == va-memopt ]]; then
             sed -i '1i #define M5_RELEASE 1' "$stage/src/kernel/m5.c"
         fi
+    fi
+    if [[ $1 == host ]]; then
+        # Reserve 16 KiB of the i86 FS data segment for HOSTDRV.
+        sed -i -E 's/^(#define NR_BUFS +)40([[:space:]])/\124\2/' "$stage/include/minix/config.h"
+        patch -s -d "$stage/src/fs" -p1 --fuzz=0 < pc88va/host.patch
+        cp ../2.0.4/pc88va/host/host{fs.c,io.s} "$stage/src/fs/"
+        cp pc88va/hostpad.s "$stage/src/fs/"
     fi
     if [[ $1 == sasi || $m5 == true ]]; then
         patch -s -d "$stage" -p1 --fuzz=0 < pc88va/sasi.patch
