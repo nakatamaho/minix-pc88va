@@ -15,7 +15,8 @@ def package(platform, legacy=False):
     folder = base / "build/host"
     vaeg = ROOT / "build/vaeg-host"
     common = (ROOT / "LICENSE", base / "docs/host.md",
-              ROOT / "pc88va/host/vaeg-remount.patch", vaeg / "LICENSES/legacy-vaeg.txt")
+              ROOT / "pc88va/host/vaeg-remount.patch", ROOT / "pc88va/host/vaeg-minix.patch",
+              vaeg / "LICENSES/legacy-vaeg.txt")
     if platform == "linux":
         target = folder / f"{prefix}-host-linux.tar.gz"
         with tarfile.open(target, "w:gz") as archive:

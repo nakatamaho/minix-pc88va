@@ -5,20 +5,26 @@ model=${1:-va}
 media=${2:-sasi}
 share=()
 if [[ $media == host ]]; then
-    if (( $# < 3 || $# > 4 )) || [[ -z $3 || ! -d $3 ]] ||
-            { (( $# == 4 )) && [[ $4 != --write ]]; }; then
-        echo "Usage: $0 va|va2 host directory [--write]" >&2
+    usage_host() {
+        echo "Usage: $0 va|va2 host directory [--hostdrv-minix] [--write]" >&2
         exit 2
-    fi
+    }
+    [[ $# -ge 3 && -d $3 ]] || usage_host
     share=(--hostdrv-dir "$(realpath -- "$3")")
     if [[ ${VAEG_REMOUNT:-0} == 1 ]]; then share+=(--hostdrv-remount); fi
-    if (( $# == 4 )); then share+=(--hostdrv-write); fi
+    for flag in "${@:4}"; do
+        case $flag in
+            --hostdrv-minix) share+=(--hostdrv-minix) ;;
+            --write) share+=(--hostdrv-write) ;;
+            *) usage_host ;;
+        esac
+    done
     set -- "$model" "$media"
 fi
 if (( $# > 2 )) || [[ $model != va && $model != va2 ]] ||
         [[ $media != 2hd && $media != sasi && $media != memopt && $media != self && $media != host ]]; then
     echo "Usage: $0 [va|va2] [2hd|sasi|memopt|self]" >&2
-    echo "       $0 va|va2 host directory [--write]" >&2
+    echo "       $0 va|va2 host directory [--hostdrv-minix] [--write]" >&2
     exit 2
 fi
 : "${VAEG_ROMS:?Set VAEG_ROMS to your local ROM directory}"

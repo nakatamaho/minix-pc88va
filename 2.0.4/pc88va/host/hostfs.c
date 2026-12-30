@@ -1,4 +1,4 @@
-/* MINIX 2.0.4 FS adapter for VAEG HOSTDRV v1. No host block cache. */
+/* MINIX 1.7.5 and 2.0.4 FS adapter for VAEG HOSTDRV v1. No host block cache. */
 #include "fs.h"
 #include <string.h>
 #include <fcntl.h>
@@ -77,8 +77,8 @@ PRIVATE int sendhd(void)
 
 /* IDs stay stable across closes and directory scans until unmount. */
 #define MAXNAMES 256
-PRIVATE struct hname { ino_t parent; char leaf[13]; } names[MAXNAMES+1];
-PRIVATE int used;
+PRIVATE struct hname { ino_t parent; char leaf[NAME_MAX+1]; } names[MAXNAMES+1];
+PRIVATE int used, minix_names;
 
 PRIVATE ino_t number(ino_t parent, char *leaf)
 {
@@ -135,6 +135,7 @@ PUBLIC int hmount(struct super_block *sp, struct inode *mp, int ro)
   begin(QUERY, (char *)0);
   if ((r = sendhd()) != OK) return r;
   if (!ro && !(W(38) & 2)) return EROFS;
+  minix_names = W(38) & 8;
   generation = L(8);
   if (!generation) return EIO;
   memset(sp, 0, sizeof(*sp));
@@ -143,6 +144,7 @@ PUBLIC int hmount(struct super_block *sp, struct inode *mp, int ro)
   ip = node(sp, "", 1, 0L, ROOT_INODE);
   if (!ip) return err_code;
   begin(ATTACH, (char *)0);
+  if (minix_names) W(30) = NAME_MAX;
   if ((r = sendhd()) != OK) {
 	put_inode(ip);
 	return r;
@@ -171,7 +173,7 @@ PUBLIC int hdetach(void)
   return sendhd();
 }
 
-/* Restrict input to single printable ASCII DOS components. The host
+/* Preserve exact MINIX names or fold legacy DOS components. The host
  * service performs the authoritative name and containment checks. */
 PRIVATE int join(char *dir, char *leaf)
 {
@@ -180,6 +182,13 @@ PRIVATE int join(char *dir, char *leaf)
   if (n && n < 127) pathbuf[n++] = '\\';
   for (i=0; i<NAME_MAX && leaf[i]; ++i) {
 	int c = leaf[i] & 255;
+	if (minix_names) {
+		if (n >= 127) return ENAMETOOLONG;
+		if (c < 32 || c == 127 || c == '\\' || c == '/' || c == ':')
+			return EINVAL;
+		pathbuf[n++] = c;
+		continue;
+	}
 	if (c == '.') {
 		if (!i || ext || !leaf[i+1]) return EINVAL;
 		ext = i+1;
@@ -280,9 +289,11 @@ PRIVATE int dirent(struct filp *f, long idx)
 		if ((r = hclose(f)) != OK) return r;
 		begin(FIRST, path);
 		W(30) = 0x16;
-		memset(DATA+W(22), '?', 11);
-		W(26) += 11;
-		W(28) = 11;
+		if (!minix_names) {
+			memset(DATA+W(22), '?', 11);
+			W(26) += 11;
+		}
+		W(28) = minix_names ? NAME_MAX : 11;
 		if ((r = sendhd()) != OK) return r;
 		HANDLE(f) = L(12);
 	}
@@ -290,8 +301,19 @@ PRIVATE int dirent(struct filp *f, long idx)
 		begin(NEXT, (char *)0);
 		L(12) = HANDLE(f);
 		L(16) = idx-2;
-		W(28) = 11;
+		W(28) = minix_names ? NAME_MAX : 11;
 		if ((r = sendhd()) != OK) return r;
+	}
+	if (minix_names) {
+		char leaf[NAME_MAX+1];
+		if (W(36) != NAME_MAX) return EIO;
+		memcpy(leaf, DATA, NAME_MAX);
+		leaf[NAME_MAX] = 0;
+		if (!*leaf || !strcmp(leaf, ".") || !strcmp(leaf, "..") ||
+		    join(path, leaf) != OK) return OK;
+		memcpy(entry.d_name, leaf, NAME_MAX);
+		entry.d_ino = number(id, leaf);
+		return entry.d_ino ? OK : ENFILE;
 	}
 	/* Preserve offsets with empty entries for unrepresentable names. */
 	n = pad = 0;

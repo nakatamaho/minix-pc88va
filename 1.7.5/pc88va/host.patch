@@ -175,6 +175,24 @@
  
 --- a/path.c
 +++ b/path.c
+@@ -82,6 +82,17 @@
+   /* Scan the path component by component. */
+   while (TRUE) {
+ 	/* Extract one component. */
++	if (rip->i_dev == HOSTDEV) {
++		char *part = path;
++		int len = 0;
++		while (*part == '/') ++part;
++		while (part[len] && part[len] != '/' && len <= NAME_MAX) ++len;
++		if (len > NAME_MAX) {
++			put_inode(rip);
++			err_code = ENAMETOOLONG;
++			return NIL_INODE;
++		}
++	}
+ 	if ( (new_name = get_name(path, string)) == (char*) 0) {
+ 		put_inode(rip);	/* bad path in user space */
+ 		return(NIL_INODE);
 @@ -168,6 +168,9 @@
    int r, inumb;
    dev_t mnt_dev;

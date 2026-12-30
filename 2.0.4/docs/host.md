@@ -5,6 +5,27 @@ of main RAM and 256 KiB of GVRAM. Use VAEG SDL2 with HOSTDRV v1 support.
 The guest FS talks directly to VAEG. It needs neither DOS nor HOSTDRV.COM.
 This image does not include the optional TCP/IP build. Use it only in VAEG.
 
+## Exact MINIX names
+
+Pass `--hostdrv-minix` to the supplied launcher or to VAEG together with
+`--hostdrv-dir`. Both the patched VAEG and the updated guest disk are
+required. Move any earlier working disk to a backup before first use.
+The launcher preserves existing working disks across upgrades.
+
+Names are case-sensitive and occupy 1 to 14 UTF-8 bytes per component.
+`Makefile`, `.profile`, `winchester.c`, `foo.tar.gz` and `abcdefghij.txt`
+keep their spelling. Use `ls -a` to see dot files. The guest console is
+best suited to ASCII. Components longer than 14 bytes are omitted from
+listings and rejected on lookup. No short aliases are assigned.
+Slash, backslash, colon and control characters are excluded. Windows
+also enforces NTFS and Windows name constraints. A case-insensitive
+volume cannot create two files differing only in case.
+
+Omit `--hostdrv-minix` for the original HOSTDRV DOS 8.3 format.
+Read-only access remains the default in both modes. The two switches
+`--write` and `--hostdrv-minix` can be given in either order.
+A direct VAEG invocation uses `--hostdrv-write` for write access.
+
 ## Linux
 
 For the local Linux x86-64 kit, extract into a writable folder. Install
@@ -14,7 +35,7 @@ directory, then run from the extracted directory
 ```sh
 export VAEG="$PWD/vaeg" VAEG_REMOUNT=1
 mkdir -p "$HOME/va-share"
-./run-pc88va.sh va2 host "$HOME/va-share"
+./run-pc88va.sh va2 host "$HOME/va-share" --hostdrv-minix
 ```
 
 For a source build in `2.0.4`, with the normal build prerequisites
@@ -24,7 +45,7 @@ and media in place, set VAEG and VAEG_ROMS and run
 make host
 mkdir -p "$HOME/va-share"
 echo HELLO >"$HOME/va-share/HELLO.TXT"
-./run-pc88va.sh va2 host "$HOME/va-share"
+./run-pc88va.sh va2 host "$HOME/va-share" --hostdrv-minix
 ```
 
 Use `va` for the original model. Append `--write` to the launcher command
@@ -43,10 +64,10 @@ set "VAEG_REMOUNT=1"
 set "VAEG_ROMS=C:\VAEG\roms"
 mkdir C:\VAshare
 echo HELLO>C:\VAshare\HELLO.TXT
-run-host.cmd "C:\VAshare"
+run-host.cmd "C:\VAshare" --hostdrv-minix
 ```
 
-Use `run-host.cmd "C:\VAshare" --write` for write access. The launcher
+Use `run-host.cmd "C:\VAshare" --hostdrv-minix --write` for write access. The launcher
 creates a persistent VA2 disk called `host-va2.hdi` beside the image.
 Run one instance per working disk. Native Windows operation is unverified.
 
@@ -57,8 +78,8 @@ Log in as root. For the default read-only share run
 ```sh
 mount -r /dev/host /host
 ls /host
-cat /host/hello.txt
-cp /host/hello.txt /tmp/hello
+cat /host/HELLO.TXT
+cp /host/HELLO.TXT /tmp/hello
 cd /
 umount /dev/host
 ```
@@ -88,18 +109,19 @@ directory handle after a clean detach. It changes the generation before
 the next attach. It preserves the read-only or writable policy. A reset
 or explicit revocation still removes the offer. Use this only with a
 trusted guest. The option also works directly with `--hostdrv-dir` and
-requires the patched executable. For stock VAEG leave VAEG_REMOUNT unset.
+requires the patched executable. For stock VAEG leave VAEG_REMOUNT unset and omit --hostdrv-minix.
 
 To build on Linux, set VAEG_SRC to a VAEG Git checkout containing the
 revision below. The default is `$HOME/work/vaeg`. The script extracts a
-separate tree in `build/vaeg-host`, then applies `pc88va/host/vaeg-remount.patch`.
+separate tree in `build/vaeg-host`, then applies `pc88va/host/vaeg-remount.patch`
+and `pc88va/host/vaeg-minix.patch` in order.
 The source checkout is unchanged. Use the normal VAEG build prerequisites.
 
 ```sh
 make vaeg-host
 export VAEG="$PWD/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg"
 export VAEG_REMOUNT=1
-./run-pc88va.sh va2 host "$HOME/va-share"
+./run-pc88va.sh va2 host "$HOME/va-share" --hostdrv-minix
 ```
 
 For the Windows kit run `make host-win` on Linux with MinGW-w64. For an
@@ -124,13 +146,13 @@ It contains the OS version, test results, hashes, captured guest text and
 debug events. ROMs, disk images, directory paths and raw memory dumps
 are excluded. Keep the per-test directories locally for diagnosis.
 
-These tests also work in the Linux source tree with `python3 tools/test_host.py suite`
+These tests also work in the Linux source tree with `python3 tools/test_host.py suite --hostdrv-minix`
 and the patched VAEG. The second mount repeats the binary comparison and
 then releases the share again.
 
 ## Limits and tests
 
-* One export, root access, ASCII DOS 8.3 names, 127 bytes per relative
+* One export, root access, 127 bytes per relative
   path including separators. Use the names shown by `ls`. Unsupported
   names are skipped. Binary contents are transferred without conversion.
 * Up to 255 distinct child paths per mount, including names seen during
@@ -153,6 +175,7 @@ the kernel inside MINIX using the batch emulator.
 python3 tools/check.py --variant host
 python3 tools/test_host.py va
 python3 tools/test_host.py va2 --write
+python3 tools/test_host.py suite --hostdrv-minix
 make build/machine
 python3 tools/guest.py --variant host --install
 ```

@@ -88,7 +88,7 @@ self-host: host build/va/sasi/machine
 vaeg-host:
 	$(HOST_TOOLS)/vaeg-host.sh linux
 test-host: check-host vaeg-host
-	VAEG="$(HOST_VAEG)" python3 $(HOST_TOOLS)/test_host.py suite --minix175
+	VAEG="$(HOST_VAEG)" python3 $(HOST_TOOLS)/test_host.py suite --minix175 --hostdrv-minix
 host-linux: check-host vaeg-host
 	python3 $(HOST_TOOLS)/host_bundle.py linux --minix175
 host-win: check-host

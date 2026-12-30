@@ -11,7 +11,10 @@ flock -n 9
 tmp=$(mktemp -d "$PWD/build/host-src.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 git -C "$src" archive "$rev" | tar -xf - -C "$tmp"
-patch -s -d "$tmp" -p1 --fuzz=0 <pc88va/host/vaeg-remount.patch
+patches=(pc88va/host/vaeg-{remount,minix}.patch)
+for change in "${patches[@]}"; do
+    patch -s -d "$tmp" -p1 --fuzz=0 <"$change"
+done
 if [[ ! -e $out ]]; then
     mv "$tmp" "$out"
 else
@@ -20,16 +23,16 @@ else
             echo "Move aside the stale VAEG build at $out and rebuild." >&2
             exit 1
         }
-    done < <(sed -n 's|^+++ b/||p' pc88va/host/vaeg-remount.patch)
+    done < <(sed -n 's|^+++ b/||p' "${patches[@]}" | sort -u)
 fi
 cd "$out"
 case ${1:-linux} in
 linux)
     cmake --preset linux-ci-gcc -DVAEG_ENABLE_ARCHIVE_DROP=OFF
     cmake --build build/linux-ci-gcc --target vaeg_sdl2 vaeg_hostdrv_linux_service_test \
-        vaeg_hostdrv_linux_write_test -j "${JOBS:-4}"
+        vaeg_hostdrv_linux_write_test vaeg_hostdrv_wire_test -j "${JOBS:-4}"
     ctest --test-dir build/linux-ci-gcc --output-on-failure \
-        -R '^vaeg_hostdrv_(linux_service|linux_write|transport)$'
+        -R '^vaeg_hostdrv_(linux_service|linux_write|wire|transport)$'
     ;;
 windows)
     flags=()

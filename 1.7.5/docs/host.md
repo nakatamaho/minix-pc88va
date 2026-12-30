@@ -5,6 +5,27 @@ of main RAM plus 256 KiB of GVRAM. It requires VAEG with HOSTDRV support.
 Use your own ROMs. Keep the transfer directory separate from the working
 disk, source tree, ROMs and other important files.
 
+## Exact MINIX names
+
+Pass `--hostdrv-minix` to the supplied launcher or to VAEG together with
+`--hostdrv-dir`. Both the patched VAEG and the updated guest disk are
+required. Move any earlier working disk to a backup before first use.
+The launcher preserves existing working disks across upgrades.
+
+Names are case-sensitive and occupy 1 to 14 UTF-8 bytes per component.
+`Makefile`, `.profile`, `winchester.c`, `foo.tar.gz` and `abcdefghij.txt`
+keep their spelling. Use `ls -a` to see dot files. The guest console is
+best suited to ASCII. Components longer than 14 bytes are omitted from
+listings and rejected on lookup. No short aliases are assigned.
+Slash, backslash, colon and control characters are excluded. Windows
+also enforces NTFS and Windows name constraints. A case-insensitive
+volume cannot create two files differing only in case.
+
+Omit `--hostdrv-minix` for the original HOSTDRV DOS 8.3 format.
+Read-only access remains the default in both modes. The two switches
+`--write` and `--hostdrv-minix` can be given in either order.
+A direct VAEG invocation uses `--hostdrv-write` for write access.
+
 ## Linux x86-64
 
 Extract the Linux kit to a writable directory and run there with Bash,
@@ -14,7 +35,7 @@ flock and the SDL2 runtime installed. Adjust the ROM path.
 export VAEG="$PWD/vaeg" VAEG_ROMS="$HOME/va-roms" VAEG_REMOUNT=1
 mkdir -p "$HOME/va-share"
 echo HELLO >"$HOME/va-share/HELLO.TXT"
-./run-pc88va.sh va2 host "$HOME/va-share"
+./run-pc88va.sh va2 host "$HOME/va-share" --hostdrv-minix
 ```
 
 Use `va` for the first model. Append `--write` for write access.
@@ -32,10 +53,10 @@ set "VAEG_ROMS=C:\VAEG\roms"
 set "VAEG_REMOUNT=1"
 mkdir C:\VAshare
 echo HELLO>C:\VAshare\HELLO.TXT
-run-host.cmd "C:\VAshare"
+run-host.cmd "C:\VAshare" --hostdrv-minix
 ```
 
-Use `run-host.cmd "C:\VAshare" --write` for write access.
+Use `run-host.cmd "C:\VAshare" --hostdrv-minix --write` for write access.
 The VA2 working disk is `host-va2.hdi`. Only one instance may use it.
 For the native VA and VA2 checks, install Python 3 and run
 `test-host.cmd "C:\VAEG\roms"`. Both use disposable disks and print a
@@ -48,8 +69,8 @@ Log in as root. For the default read-only offer run
 ```sh
 mount -r /dev/host /host
 ls /host
-cat /host/hello.txt
-cp /host/hello.txt /tmp/hello
+cat /host/HELLO.TXT
+cp /host/HELLO.TXT /tmp/hello
 cd /
 umount /dev/host
 ```
@@ -69,10 +90,10 @@ umount /dev/host
 
 The included VAEG extension retains the selected directory after a clean
 unmount when VAEG_REMOUNT=1 passes `--hostdrv-remount`. To use an unpatched
-VAEG, unset VAEG_REMOUNT and offer the directory again after unmount.
+VAEG, omit --hostdrv-minix, unset VAEG_REMOUNT and offer the directory again after unmount.
 No DOS client is needed. Close files before unmounting.
 
-Only ASCII DOS 8.3 names and relative paths up to 127 bytes are supported.
+Relative paths are limited to 127 bytes including separators.
 The name table holds 255 distinct non-root paths per mount, including
 directory listings. Use small directories. Binary data is copied unchanged.
 Manage renames, deletion, directories and metadata on the host. Avoid

@@ -10,8 +10,8 @@ set "VAEG=%~dp0vaeg.exe"
 if not exist "%VAEG%" exit /b 2
 where py.exe >nul 2>&1
 if errorlevel 1 goto python
-py -3 test_host.py suite
+py -3 test_host.py suite --hostdrv-minix
 exit /b %errorlevel%
 :python
-python.exe test_host.py suite
+python.exe test_host.py suite --hostdrv-minix
 exit /b %errorlevel%

@@ -53,8 +53,8 @@ test-host: host
 vaeg-host:
 	./tools/vaeg-host.sh linux
 test-host-remount: host vaeg-host
-	VAEG=$(CURDIR)/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg python3 tools/test_host.py va --remount
-	VAEG=$(CURDIR)/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg python3 tools/test_host.py va2 --write --remount
+	VAEG=$(CURDIR)/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg python3 tools/test_host.py va --remount --hostdrv-minix
+	VAEG=$(CURDIR)/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg python3 tools/test_host.py va2 --write --remount --hostdrv-minix
 host-win: host
 	./tools/vaeg-host.sh windows
 	python3 tools/host_bundle.py
