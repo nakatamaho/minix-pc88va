@@ -5,7 +5,7 @@ base=$(realpath ../1.7.5/tools/cross)
 dist=$(realpath "${MINIX204_DIR:-build/dist}")
 (cd "$dist" && sha256sum -c "$OLDPWD/media.sha256")
 variant=${1:-reference}
-case $variant in reference|sasi|memopt|net|fd) ;; *) exit 2 ;; esac
+case $variant in reference|sasi|memopt|net|host|fd) ;; *) exit 2 ;; esac
 out=$PWD/build/$variant
 mkdir -p "$out/bin"
 exec 9>"$out/lock"

@@ -1,4 +1,4 @@
-.PHONY: all fetch verify reference sasi fd memopt net va check-ipl test-sasi test-va test-guest
+.PHONY: all fetch verify reference sasi fd memopt host net va check-ipl test-sasi test-va test-guest
 all: sasi fd
 fetch:
 	./fetch.sh
@@ -6,7 +6,7 @@ verify:
 	cd "$${MINIX204_DIR:-build/dist}" && sha256sum -c "$(CURDIR)/media.sha256"
 reference:
 	./tools/build.sh reference
-sasi fd memopt net:
+sasi fd memopt host net:
 	./tools/build.sh $@
 	python3 tools/disk.py $@
 va: fd
@@ -42,3 +42,23 @@ vaeg-net:
 	./tools/vaeg-net.sh
 test-net-vaeg: net vaeg-net
 	python3 tools/test_net.py --vaeg
+
+.PHONY: test-host
+test-host: host
+	python3 tools/check.py --variant host
+	python3 tools/test_host.py va
+	python3 tools/test_host.py va2 --write
+
+.PHONY: vaeg-host test-host-remount host-win
+vaeg-host:
+	./tools/vaeg-host.sh linux
+test-host-remount: host vaeg-host
+	VAEG=$(CURDIR)/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg python3 tools/test_host.py va --remount
+	VAEG=$(CURDIR)/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg python3 tools/test_host.py va2 --write --remount
+host-win: host
+	./tools/vaeg-host.sh windows
+	python3 tools/host_bundle.py
+
+.PHONY: host-linux
+host-linux: host vaeg-host
+	python3 tools/host_bundle.py linux

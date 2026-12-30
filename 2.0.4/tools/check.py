@@ -57,7 +57,7 @@ def check(disk, variant, active):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--variant", choices=("sasi","memopt","net"), default="sasi")
+    parser.add_argument("--variant", choices=("sasi","memopt","net","host"), default="sasi")
     parser.add_argument("--installed", type=Path)
     args = parser.parse_args()
     check(args.installed or ROOT/"build"/args.variant/"minix.hdi", args.variant,

@@ -28,7 +28,7 @@ def package(variant, files, name="minix"):
 if __name__ == "__main__":
     import rootfs
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("variant",choices=["fd","sasi","memopt","net"])
+    parser.add_argument("variant",choices=["fd","sasi","memopt","net","host"])
     args = parser.parse_args()
     files = rootfs.filesystem(sasi=args.variant!="fd", variant=args.variant)
     if args.variant != "fd":
@@ -36,6 +36,11 @@ if __name__ == "__main__":
         world.install(files)
         files["usr/src/vainstall.c"] = Node(0o100644,0,0,1070000000,
                                              (ROOT/"pc88va/vainstall.c").read_bytes())
+    if args.variant == "host":
+        import host
+        host.install(files)
+        files["dev/host"] = Node(0o60600, 0, 0, 1070000000, dev=0x0f00)
+        files["host"] = Node(0o40555, 0, 0, 1070000000)
     if args.variant == "net":
         import network
         network.configure(files, 2)

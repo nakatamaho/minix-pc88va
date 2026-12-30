@@ -1,0 +1,172 @@
+--- a/sdl2/cliopts.h
++++ b/sdl2/cliopts.h
+@@ -191,4 +191,5 @@
+ 	const char *hostdrv_path;
+ 	BOOL hostdrv_write;
++	BOOL hostdrv_remount;
+ 	const char *roms_path;
+ 	const char *extra_machine; /* M113: --extra-machine model directory */
+--- a/sdl2/cliopts.c
++++ b/sdl2/cliopts.c
+@@ -688,6 +688,8 @@
+ 				return set_error(error, error_size, "--hostdrv-dir requires a non-empty path", value);
+ 			}
+ 			options->hostdrv_path = value;
++		} else if (!strcmp(argument, "--hostdrv-remount")) {
++			options->hostdrv_remount = TRUE;
+ 		} else if (!strcmp(argument, "--hostdrv-write")) {
+ 			options->hostdrv_write = TRUE;
+ 		} else if (!strcmp(argument, "--extra-machine")) {
+@@ -737,6 +739,9 @@
+ 			                  argument));
+ 		}
+ 	}
++	if (options->hostdrv_remount && !options->hostdrv_path) {
++		return set_error(error, error_size, "--hostdrv-remount requires --hostdrv-dir", NULL);
++	}
+ 	if (options->hostdrv_write && (options->hostdrv_path == NULL)) {
+ 		return set_error(error, error_size, "--hostdrv-write requires --hostdrv-dir", NULL);
+ 	}
+--- a/sdl2/np2.c
++++ b/sdl2/np2.c
+@@ -363,6 +363,7 @@
+ 	printf("\t--scsi4 path|none   --scsi5 path|none   --scsi6 path|none\n");
+ 	printf("\t--hostfat-dir path  read-only PC-Engine HOSTFAT snapshot\n");
+ 	printf("\t--hostdrv-dir path  session-only DOS HOSTDRV, read-only by default (Linux, Windows local NTFS)\n");
++	printf("\t--hostdrv-remount   keep the selected root after clean guest unmount (requires --hostdrv-dir)\n");
+ 	printf("\t--hostdrv-write     opt in to HOSTDRV writes (Linux / Windows local NTFS; requires --hostdrv-dir)\n");
+ 	printf("\t--roms path         ROM directory override\n");
+ 	printf("\t--list-extra-roms   list the ROMs under extra/ in the ROM directory\n");
+@@ -2551,7 +2552,7 @@
+ 		vaeg_hostdrv_gui_enable(!options.smoke && !options.debug_script && !options.headless_input_script);
+ 		if (options.hostdrv_path != NULL &&
+ 		    (pccore_main_cpu_is_upd780() ||
+-		     !vaeg_hostdrv_session_start(options.hostdrv_path, options.hostdrv_write, argc, argv))) {
++		     !vaeg_hostdrv_session_start(options.hostdrv_path, options.hostdrv_write, options.hostdrv_remount, argc, argv))) {
+ 			fprintf(stderr, options.hostdrv_write ?
+ 			        "Error: writable HOSTDRV requires native VA and a supported local directory with strict resolution\n" :
+ 			        "Error: HOSTDRV requires native VA and an authorized local directory\n");
+--- a/sdl2/hostdrv_session.cpp
++++ b/sdl2/hostdrv_session.cpp
+@@ -211,7 +211,9 @@
+     return diagnostic_last;
+ }
+ 
+-int vaeg_hostdrv_session_start(const char *path, int writable, int argc, char **argv) {
++int vaeg_hostdrv_session_start(const char *path, int writable, int remount, int argc, char **argv) {
++    using Policy = hostdrv::Service::OfferReset;
++    const auto policy = remount ? Policy::remount : Policy::revoke;
+     if (bound || !path) {
+         return 0;
+     }
+@@ -235,14 +237,14 @@
+         }
+         std::string native(length, '\0');
+         return WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value, -1, native.data(), length, nullptr, nullptr) == length &&
+-            start_authorized(native.c_str(), writable != 0, true);
++            start_authorized(native.c_str(), writable != 0, true, policy);
+     } catch (const std::bad_alloc &) {
+         return 0;
+     }
+ #else
+     (void)argc;
+     (void)argv;
+-    return start_authorized(path, writable != 0, true);
++    return start_authorized(path, writable != 0, true, policy);
+ #endif
+ }
+ 
+--- a/sdl2/hostdrv_session.h
++++ b/sdl2/hostdrv_session.h
+@@ -29,7 +29,7 @@
+ #endif
+ 
+ /* Emulator thread only: after startup reset, and after final core shutdown. */
+-int vaeg_hostdrv_session_start(const char *path, int writable, int argc, char **argv);
++int vaeg_hostdrv_session_start(const char *path, int writable, int remount, int argc, char **argv);
+ void vaeg_hostdrv_session_stop(void);
+ 
+ /* NULL config path keeps diagnostics on stderr only. */
+--- a/tests/pc88va/hostdrv_linux_write.cpp
++++ b/tests/pc88va/hostdrv_linux_write.cpp
+@@ -280,14 +280,14 @@
+     check(vaeg_cli_parse(3, readonly, &options, error, sizeof error) == SUCCESS && !options.hostdrv_write,
+           "CLI_DEFAULT_READONLY");
+     open_error = ENOSYS;
+-    check(!vaeg_hostdrv_session_start(path.c_str(), 1, 4, argv) && !bound_dispatch,
++    check(!vaeg_hostdrv_session_start(path.c_str(), 1, 0, 4, argv) && !bound_dispatch,
+           "SESSION_REFUSES_WITHOUT_FALLBACK");
+     int capture[2];
+     check(pipe(capture) == 0, "LOG_PIPE");
+     const int saved = dup(STDERR_FILENO);
+     std::fflush(stderr);
+     check(saved >= 0 && dup2(capture[1], STDERR_FILENO) >= 0 && close(capture[1]) == 0, "LOG_CAPTURE");
+-    const bool started = vaeg_hostdrv_session_start(path.c_str(), 1, 4, argv) && bound_dispatch;
++    const bool started = vaeg_hostdrv_session_start(path.c_str(), 1, 0, 4, argv) && bound_dispatch;
+     vaeg_hostdrv_session_stop();
+     std::fflush(stderr);
+     check(dup2(saved, STDERR_FILENO) >= 0 && close(saved) == 0, "LOG_RESTORE");
+--- a/sdl2/hostdrv_service.h
++++ b/sdl2/hostdrv_service.h
+@@ -39,7 +39,7 @@
+     };
+ 
+     // Bind before enable; caller must unbind before destroying this service.
+-    enum class OfferReset { revoke, retain_uninstalled };
++    enum class OfferReset { revoke, retain_uninstalled, remount };
+ 
+     bool bind_lifecycle();
+     bool enable(const std::string &path, bool writable = false, OfferReset reset = OfferReset::revoke);
+--- a/sdl2/hostdrv_service.cpp
++++ b/sdl2/hostdrv_service.cpp
+@@ -304,7 +304,7 @@
+     case HD_UNREGISTER:
+         if (!attached_ && guarded() && generation == installation_) {
+             installation_ = 0;
+-            writable_ = false;
++            if (!names_) writable_ = false;
+             status = 0;
+         }
+         break;
+@@ -314,7 +314,15 @@
+                 hostdrv_diag_report("HD_DETACH_OPEN_REFERENCES", HD_BUSY);
+                 return HD_BUSY;
+             }
+-            revoke();
++            // Retain only the original root handle after a clean detach.
++            // The old generation still guards UNREGISTER until it completes.
++            if (offer_reset_ == OfferReset::remount && marks_.generation != token_max) {
++                attached_ = false;
++                ++marks_.generation;
++                next_token_ = 0;
++            } else {
++                revoke();
++            }
+             status = 0;
+         }
+         break;
+--- a/tests/pc88va/hostdrv_linux_service.cpp
++++ b/tests/pc88va/hostdrv_linux_service.cpp
+@@ -159,6 +159,22 @@
+     check(setenv("TZ", "UTC0", 1) == 0, "TZ");
+     const struct timespec timestamp[2]{{946684803, 0}, {946684803, 0}};
+     check(utimensat(AT_FDCWD, (root / "A.TXT").c_str(), timestamp, 0) == 0, "TIME_SETUP");
++
++    for (bool writable : {false, true}) {
++        Exchange probe;
++        check(probe.service.enable(root.string(), writable, hostdrv::Service::OfferReset::remount) &&
++              probe.call(HD_QUERY) == 0, "REMOUNT_SETUP");
++        probe.generation = probe.dword(HD_GENERATION);
++        const auto caps = probe.word(HD_CAPS);
++        check(probe.call(HD_ATTACH) == 0 && probe.call(HD_DETACH) == 0 &&
++              probe.call(HD_UNREGISTER) == 0, "REMOUNT_RELEASE");
++        check(probe.call(HD_ATTACH) == 21 && probe.call(HD_QUERY) == 0 &&
++              probe.word(HD_CAPS) == caps && probe.dword(HD_GENERATION) > probe.generation, "REMOUNT_FRESH");
++        probe.generation = probe.dword(HD_GENERATION);
++        check(probe.call(HD_ATTACH) == 0 && probe.call(HD_STAT, "A.TXT") == 0, "REMOUNT_READ");
++        probe.service.revoke();
++        check(probe.call(HD_UNREGISTER) == 0 && probe.call(HD_QUERY) == 21, "REMOUNT_REVOKED");
++    }
+ 
+     Exchange x;
+     check(x.service.bind_lifecycle(), "BIND_LIFECYCLE");

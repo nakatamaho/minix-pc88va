@@ -1,0 +1,235 @@
+--- a/Makefile
++++ b/Makefile
+@@ -11,14 +11,14 @@
+ CFLAGS = -I$i
+ LDFLAGS = -i
+ 
+-OBJ =	main.o open.o read.o write.o pipe.o \
++OBJ = hostfs.o hostio.o	main.o open.o read.o write.o pipe.o \
+ 	device.o path.o mount.o link.o super.o inode.o \
+ 	cache.o cache2.o filedes.o stadir.o protect.o time.o \
+ 	lock.o misc.o utility.o table.o
+ 
+ fs:	$(OBJ)
+ 	$(CC) -o $@ $(LDFLAGS) $(OBJ) -lsys
+-	install -S 512w $@
++	install -S 1024w $@
+ 
+ all install:	# Nothing.
+ 
+--- a/const.h
++++ b/const.h
+@@ -56,6 +56,7 @@
+ 
+ #define END_OF_FILE   (-104)	/* eof detected */
+ 
++#define HOSTDEV ((dev_t) 0x0f00)
+ #define DEV_RAM	((dev_t) 0x100)	/* device number of /dev/ram */
+ 
+ #define ROOT_INODE         1	/* inode number for root directory */
+--- a/proto.h
++++ b/proto.h
+@@ -5,6 +5,13 @@
+ struct filp;		
+ struct inode;
+ struct super_block;
++_PROTOTYPE(int hmount, (struct super_block *, struct inode *, int));
++_PROTOTYPE(void hsync, (void));
++_PROTOTYPE(int hdetach, (void));
++_PROTOTYPE(struct inode *hlookup, (struct inode *, char *, int));
++_PROTOTYPE(int hopen, (struct filp *, int));
++_PROTOTYPE(int hclose, (struct filp *));
++_PROTOTYPE(int hrw, (struct filp *, int, int, int, char *, int));
+ 
+ /* cache.c */
+ _PROTOTYPE( zone_t alloc_zone, (Dev_t dev, zone_t z)			);
+--- a/mount.c
++++ b/mount.c
+@@ -50,6 +50,14 @@
+   if (found) return(EBUSY);	/* already mounted */
+   if (sp == NIL_SUPER) return(ENFILE);	/* no super block available */
+ 
++  if (dev == HOSTDEV) {
++	if (fetch_name(name2, name2_length, M1) != OK) return(err_code);
++	if ((rip = eat_path(user_path)) == NIL_INODE) return(err_code);
++	r = hmount(sp, rip, rd_only);
++	if (r != OK) put_inode(rip);
++	return r;
++  }
++
+   /* Open the device the file system lives on. */
+   if (dev_open(dev, who, rd_only ? R_BIT : (R_BIT|W_BIT)) != OK) return(EINVAL);
+ 
+@@ -77,7 +85,7 @@
+ 
+   /* It may not be busy. */
+   r = OK;
+-  if (rip->i_count > 1) r = EBUSY;
++  if (rip->i_count > 1 || rip->i_dev == HOSTDEV) r = EBUSY;
+ 
+   /* It may not be special. */
+   bits = rip->i_mode & I_TYPE;
+@@ -170,7 +178,10 @@
+   if (sp == NIL_SUPER) return(EINVAL);
+ 
+   /* Close the device the file system lives on. */
+-  dev_close(dev);
++  if (dev == HOSTDEV) {
++	int status = hdetach();
++	if (status != OK) return status;
++  } else dev_close(dev);
+ 
+   /* Finish off the unmount. */
+   sp->s_imount->i_mount = NO_MOUNT;	/* inode returns to normal */
+--- a/path.c
++++ b/path.c
+@@ -168,6 +168,9 @@
+   int r, inumb;
+   dev_t mnt_dev;
+   ino_t numb;
++
++  if (dirp != NIL_INODE && dirp->i_dev == HOSTDEV)
++	return hlookup(dirp, string, 0);
+ 
+   /* If 'string' is empty, yield same inode straight away. */
+   if (string[0] == '\0') return(get_inode(dirp->i_dev, (int) dirp->i_num));
+@@ -258,6 +261,8 @@
+   block_t b;
+   struct super_block *sp;
+   int extended = 0;
++
++  if (ldir_ptr->i_dev == HOSTDEV) return EROFS;
+ 
+   /* If 'ldir_ptr' is not a pointer to a dir inode, error. */
+   if ( (ldir_ptr->i_mode & I_TYPE) != I_DIRECTORY) return(ENOTDIR);
+--- a/inode.c
++++ b/inode.c
+@@ -240,6 +240,10 @@
+   d2_inode *dip2;
+   block_t b, offset;
+ 
++  if (rip->i_dev == HOSTDEV) {
++	rip->i_dirt = CLEAN;
++	return;
++  }
+   /* Get the block where the inode resides. */
+   sp = get_super(rip->i_dev);	/* get pointer to super block */
+   rip->i_sp = sp;		/* inode must contain super block pointer */
+--- a/open.c
++++ b/open.c
+@@ -114,7 +114,9 @@
+   fil_ptr->filp_flags = oflags;
+ 
+   /* Only do the normal open code if we didn't just create the file. */
+-  if (exist) {
++  if (rip->i_dev == HOSTDEV) {
++	if (exist || r == OK) r = hopen(fil_ptr, !exist);
++  } else if (exist) {
+   	/* Check protections. */
+   	if ((r = forbidden(rip, bits)) == OK) {
+   		/* Opening reg. files directories and special files differ. */
+@@ -222,6 +224,15 @@
+   /* The final directory is accessible. Get final component of the path. */
+   rip = advance(rlast_dir_ptr, string);
+   if ( rip == NIL_INODE && err_code == ENOENT) {
++	if (rlast_dir_ptr->i_dev == HOSTDEV) {
++		err_code = EPERM;
++		if ((bits & I_TYPE) == I_REGULAR && (fs_call == OPEN || fs_call == CREAT)) {
++			rip = hlookup(rlast_dir_ptr, string, 1);
++			if (rip) err_code = OK;
++		}
++		put_inode(rlast_dir_ptr);
++		return rip;
++	}
+ 	/* Last path component does not exist.  Make new directory entry. */
+ 	if ( (rip = alloc_inode(rlast_dir_ptr->i_dev, bits)) == NIL_INODE) {
+ 		/* Can't creat new inode: out of inodes. */
+@@ -383,7 +394,7 @@
+   register struct filp *rfilp;
+   register struct inode *rip;
+   struct file_lock *flp;
+-  int rw, mode_word, lock_count;
++  int rw, mode_word, lock_count, status = OK;
+   dev_t dev;
+ 
+   /* First locate the inode that belongs to the file descriptor. */
+@@ -417,6 +428,7 @@
+ 
+   /* If a write has been done, the inode is already marked as DIRTY. */
+   if (--rfilp->filp_count == 0) {
++	if (rip->i_dev == HOSTDEV) status = hclose(rfilp);
+ 	if (rip->i_pipe == I_PIPE && rip->i_count > 1) {
+ 		/* Save the file position in the i-node in case needed later.
+ 		 * The read and write positions are saved separately.  The
+@@ -434,7 +446,7 @@
+   fp->fp_filp[fd] = NIL_FILP;
+ 
+   /* Check to see if the file is locked.  If so, release all locks. */
+-  if (nr_locks == 0) return(OK);
++  if (nr_locks == 0) return status;
+   lock_count = nr_locks;	/* save count of locks */
+   for (flp = &file_lock[0]; flp < &file_lock[NR_LOCKS]; flp++) {
+ 	if (flp->lock_type == 0) continue;	/* slot not in use */
+@@ -444,7 +456,7 @@
+ 	}
+   }
+   if (nr_locks < lock_count) lock_revive();	/* lock released */
+-  return(OK);
++  return status;
+ }
+ 
+ 
+--- a/read.c
++++ b/read.c
+@@ -74,6 +74,7 @@
+   position = f->filp_pos;
+   oflags = f->filp_flags;
+   rip = f->filp_ino;
++  if (rip->i_dev == HOSTDEV) return hrw(f, rw_flag, usr, seg, buffer, nbytes);
+   f_size = rip->i_size;
+   r = OK;
+   if (rip->i_pipe == I_PIPE) {
+--- a/time.c
++++ b/time.c
+@@ -39,7 +39,7 @@
+   r = OK;
+   if (rip->i_uid != fp->fp_effuid && !super_user) r = EPERM;
+   if (utime_length == 0 && r != OK) r = forbidden(rip, W_BIT);
+-  if (read_only(rip) != OK) r = EROFS;	/* not even su can touch if R/O */
++  if (rip->i_dev == HOSTDEV || read_only(rip) != OK) r = EROFS;	/* not even su can touch if R/O */
+   if (r == OK) {
+ 	if (utime_length == 0) {
+ 		rip->i_atime = clock_time();
+--- a/protect.c
++++ b/protect.c
+@@ -39,7 +39,7 @@
+   if (rip->i_uid != fp->fp_effuid && !super_user)
+ 	r = EPERM;
+   else
+-	r = read_only(rip);
++	r = rip->i_dev == HOSTDEV ? EPERM : read_only(rip);
+ 
+   /* If error, return inode. */
+   if (r != OK)	{
+@@ -73,7 +73,7 @@
+   if ( (rip = eat_path(user_path)) == NIL_INODE) return(err_code);
+ 
+   /* Not permitted to change the owner of a file on a read-only file sys. */
+-  r = read_only(rip);
++  r = rip->i_dev == HOSTDEV ? EPERM : read_only(rip);
+   if (r == OK) {
+ 	/* FS is R/W.  Whether call is allowed depends on ownership, etc. */
+ 	if (super_user) {
+--- a/misc.c
++++ b/misc.c
+@@ -143,6 +143,10 @@
+    * the block cache.
+    */
+ 
++  struct super_block *sp;
++  for (sp = super_block; sp < super_block + NR_SUPERS; ++sp)
++	if (sp->s_dev == HOSTDEV && !sp->s_rd_only) hsync();
++
+   /* Write all the dirty inodes to the disk. */
+   for (rip = &inode[0]; rip < &inode[NR_INODES]; rip++)
+ 	if (rip->i_count > 0 && rip->i_dirt == DIRTY) rw_inode(rip, WRITING);

@@ -8,7 +8,7 @@ from disk import ROOT, symbols
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default=None)
-    parser.add_argument("--variant", choices=("sasi","memopt","net"), default="sasi")
+    parser.add_argument("--variant", choices=("sasi","memopt","net","host"), default="sasi")
     parser.add_argument("--disk", type=Path)
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--install", action="store_true", help="rebuild and validate the guest kernel")

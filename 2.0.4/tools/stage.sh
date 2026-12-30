@@ -42,3 +42,7 @@ if [[ $variant == net ]]; then
     sed -i -E 's/^(#define[[:space:]]+NR_RS_LINES[[:space:]]+)0/\11/' "$stage/include/minix/config.h"
     cp pc88va/net/rs232.c "$k/rs232.c"
 fi
+if [[ $variant == host ]]; then
+    patch -s --fuzz=0 -p1 -d "$stage/src/fs" <pc88va/host/fs.patch
+    cp pc88va/host/host{fs.c,io.s} "$stage/src/fs/"
+fi

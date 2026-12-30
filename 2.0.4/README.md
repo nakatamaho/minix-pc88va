@@ -8,6 +8,12 @@ MINIX 2.0.4 の i86 リアルモード版を VAEG の VA と VA2 で動かす実
 | 40 MB SASI メニュー版 | `build/memopt/minix.hdi` | 640 / 896 KiB | 386 / 642 KiB |
 | 2HD | `build/fd/minix.d88` | 512 KiB | 263 KiB |
 
+## VAEG のホストフォルダー共有
+
+[HOSTDRV 専用版の手順](docs/host.md) を参照。Linux では `make host` の後に `./run-pc88va.sh va2 host "$HOME/va-share"`、Windows では `run-host.cmd "C:\VAshare"` で既存フォルダーを指定する。MINIX に root でログインして `mount -r /dev/host /host` を実行する。書き込みには起動時の `--write` と `mount /dev/host /host` の両方が必要。Windows は実行未確認。
+
+VAEG 拡張版は `make vaeg-host` でビルドする。起動前に `export VAEG="$PWD/build/vaeg-host/build/linux-ci-gcc/sdl2/vaeg" VAEG_REMOUNT=1` を設定すると、正常なアンマウント後に同じフォルダーを再マウントできる。Windows 用キットは `make host-win` で作成する。
+
 ## ビルドと起動
 
 このリポジトリ全体を使う。共通の i86 インタプリタ、ディスク作成処理、TSP コンソール、GVRAM の検査コードは隣の `1.7.5/` から読み込む。OS 本体、ヘッダ、コマンド、ACK は [MINIX 2.0.4 配布物](https://download.minix3.org/previous-versions/Intel-2.0.4/) のもの。原本の [LICENSE](LICENSE) と各ファイルの著作権表示を参照。
