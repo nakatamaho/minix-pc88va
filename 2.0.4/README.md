@@ -57,6 +57,48 @@ halt
 
 同じディスクから再起動すると IPL に `SASI guest kernel` と表示される。元に戻すには `/usr/src` で `make restorekernel` を実行し、停止・再起動する。初期カーネルは `/boot.va`、更新領域は `/boot.next`。この2ファイルの物理配置を維持するため削除や再作成をしない。
 
-固定版の896 KiBで全体ビルドとカーネル再起動を確認した。ライブラリとコマンドを再コンパイルする追加ターゲットは `cd /usr/src && make buildworld kernel`。生成物はソースツリー内に残り、実行中のユーザーランドは置き換えない。TCP/IP サーバー `inet` は MINIX 上でコンパイル確認済み。ネットワークドライバは無効で、通信は未検証。
+固定版の896 KiBで全体ビルドとカーネル再起動を確認した。ライブラリとコマンドを再コンパイルする追加ターゲットは `cd /usr/src && make buildworld kernel`。生成物はソースツリー内に残り、実行中のユーザーランドは置き換えない。TCP/IP サーバー `inet` は MINIX 上でコンパイル確認済み。TCP/IP 通信には下記のネットワーク版を使用する。
 
 [移植の要点と試験手順](docs/validation.md)
+
+## TCP/IP 通信
+
+ネットワーク版では VAEG の VA と VA2 を RS-232C の SLIP で接続する。
+各ゲストで MINIX 2.0.4 標準の `inet` と `slip` を実行する。固定 896 KiB の
+40 MB SASI ディスクを2枚使用する。通常の HDD 版やメニュー版は従来どおり。
+実機、外部 LAN、インターネットへの接続は未検証。
+
+Linux で上記のビルド環境と、VAEG をビルドできる環境を用意する。
+`VAEG_SRC` は VAEG のローカル Git リポジトリを指定する。
+通常の VAEG のシリアル入力は固定長なので、通信専用の実行ファイルを別途作成する。
+元の VAEG の作業ツリーは変更しない。
+
+```sh
+cd 2.0.4
+export VAEG_SRC="$HOME/vaeg"
+export VAEG_ROMS=/path/to/roms
+make fetch
+make net vaeg-net
+./run-net.sh
+```
+
+起動ごとに `build/link-*/` に専用のディスクコピーと通信記録を作る。
+VA 側は `build/net/minix.hdi`、VA2 側は `build/net/peer.hdi` を原本とする。
+両方の画面で `root` としてログインし、`ifconfig` でアドレスを確認する。
+
+先に VA（10.0.0.1）で待ち受ける。
+
+```sh
+vatcp listen 5678 fromVA
+```
+
+`TCP listening` を確認後、VA2（10.0.0.2）から接続する。
+
+```sh
+vatcp 10.0.0.1 5678 fromVA2
+```
+
+VA には `TCP received: fromVA2`、VA2 には `TCP received: fromVA` が表示される。
+`vatcp` は双方が1行ずつ送信して終了する。再度試す場合は別のポート番号を使える。
+終了時は各ゲストで `sync` と `halt` を実行する。通信記録には平文が残るので、
+機密情報を送信しない。詳しくは[通信試験](docs/network.md)を参照。

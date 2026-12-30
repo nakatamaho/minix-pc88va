@@ -1,0 +1,72 @@
+--- machine.c
++++ machine.c
+@@ -134,6 +134,8 @@
+     done_at = ticks + 6;
+ }
+ 
++static FILE *serial_in, *serial_out;
++
+ void machine_out(u16 port, u8 value)
+ {
+     if (m5 && port == 0x153) {
+@@ -154,13 +156,18 @@
+     case 0x82:
+         if (value & 8) { phase = 0; done_at = 0; resets++; }
+         break;
+-    case 0x1a6: timer = value == 0x34; break;
++    case 0x1a6: if ((value & 0xc0) == 0) timer = value == 0x34; break;
++    case 0x20:
++        if (serial_out && fputc(value, serial_out) == EOF) fail("serial write");
++        break;
++    case 0x21: ports[port] = 5; break;
+     }
+ }
+ 
+ unsigned machine_in(u16 port)
+ {
+     u8 b;
++    if (port == 0x20) ports[0x21] &= ~2;
+     if (m5 && port == 0x142) return 0; /* TSP always ready */
+     switch (port) {
+     case 0x80:
+@@ -183,9 +190,18 @@
+ int machine_event(void)
+ {
+     ticks++;
++    if (serial_in && !(ticks % 64) && !(ports[0x21] & 2) && ports[0x1cf] == 1) {
++        int c = fgetc(serial_in);
++        if (c != EOF) {
++            ports[0x20] = c;
++            ports[0x21] |= 2;
++            pending |= 16;
++        } else if (ferror(serial_in)) fail("serial read");
++        else clearerr(serial_in);
++    }
+     if (timer && ticks >= next_tick) {
+         pending |= 1;
+-        next_tick = ticks+256;
++        next_tick = ticks + (serial_in ? 1024 : 256);
+     }
+     if (done_at && ticks >= done_at) {
+         done_at = 0;
+@@ -200,6 +216,7 @@
+     }
+     if (!(cpu.flags & 0x200)) return -1;
+     unsigned active = pending & ~ports[0x18a];
++    if (active & 16) { pending &= ~16; return 12; }
+     if (active & 1) { pending &= ~1; return 8; }
+     if (active & 2) { pending &= ~2; return 9; }
+     if ((pending & 4) && !(ports[0x18a]&0x80) && !(ports[0x186]&2)) {
+@@ -222,6 +239,12 @@
+ int main(int argc, char **argv)
+ {
+     char cmdline[256];
++    if (getenv("VA_SERIAL_IN") && getenv("VA_SERIAL_OUT")) {
++        serial_in = fopen(getenv("VA_SERIAL_IN"), "rb");
++        serial_out = fopen(getenv("VA_SERIAL_OUT"), "ab");
++        if (!serial_in || !serial_out) fail("serial files");
++        setbuf(serial_out, NULL);
++    }
+     test_retry = argc == 5 && !strcmp(argv[4],"--test-retry");
+     char extra;
+     m5 = argc == 6 && !strcmp(argv[4],"--m5") &&

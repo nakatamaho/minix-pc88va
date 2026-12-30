@@ -16,19 +16,19 @@ def symbols(variant):
             if kind & 7 == 2}
 
 
-def package(variant, files):
+def package(variant, files, name="minix"):
     root = ROOT/"build"/variant
     payload, processes = layout((root/"image").read_bytes())
-    boot = build(root/"minix", payload, processes["kernel"]["ds"], files, variant!="fd")
+    boot = build(root/name, payload, processes["kernel"]["ds"], files, variant!="fd")
     info = dict(boot=boot, processes=processes)
-    (root/"minix.json").write_text(json.dumps(info, indent=2)+"\n")
+    (root/(name+".json")).write_text(json.dumps(info, indent=2)+"\n")
     print(info)
 
 
 if __name__ == "__main__":
     import rootfs
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("variant",choices=["fd","sasi","memopt"])
+    parser.add_argument("variant",choices=["fd","sasi","memopt","net"])
     args = parser.parse_args()
     files = rootfs.filesystem(sasi=args.variant!="fd", variant=args.variant)
     if args.variant != "fd":
@@ -36,4 +36,9 @@ if __name__ == "__main__":
         world.install(files)
         files["usr/src/vainstall.c"] = Node(0o100644,0,0,1070000000,
                                              (ROOT/"pc88va/vainstall.c").read_bytes())
+    if args.variant == "net":
+        import network
+        network.configure(files, 2)
+        package("net", files.copy(), "peer")
+        network.configure(files, 1)
     package(args.variant, files)

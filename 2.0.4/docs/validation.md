@@ -39,8 +39,8 @@ in text mode.
 The direct TSP backend uses font ROM glyphs. The GVRAM variants switch
 selector 0153h between 44h and 41h for short TVRAM operations. FDD and
 SASI use the kernel DMA buffer. The driver port uses the 2.0.4 IRQ
-hooks, timer callbacks and scattered I/O vectors. No networking driver
-is enabled.
+hooks, timer callbacks and scattered I/O vectors. The default images leave networking
+disabled. The [network build](network.md) uses SLIP.
 
 ## Reproduction
 
@@ -116,7 +116,7 @@ pressure passes after review.
 The command below compiled the TCP/IP server inside MINIX on a
 disposable SASI disk. The resulting i86 separate I&D executable had
 65120 bytes of text, 1674 data, 36878 BSS and 42648 total data space.
-This establishes compilation only. Network operation was not tested.
+This earlier run tested compilation only. See [the network tests](network.md) for communication.
 
 ```sh
 python3 tools/guest.py 'cd /usr/src/inet && make all'

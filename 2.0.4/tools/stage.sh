@@ -38,3 +38,7 @@ if [[ $variant != fd ]]; then
         /^  ticks = lost_ticks/i\  if (rp->p_reg.cs == 0xa000 \&\& rp->p_reg.ss == 0xd000) {\n    extern volatile unsigned m5ticks;\n    ++m5ticks;\n  }' "$k/clock.c"
 fi
 sed -i "s/^OBJS =/OBJS = $objs /" "$k/Makefile"
+if [[ $variant == net ]]; then
+    sed -i -E 's/^(#define[[:space:]]+NR_RS_LINES[[:space:]]+)0/\11/' "$stage/include/minix/config.h"
+    cp pc88va/net/rs232.c "$k/rs232.c"
+fi
