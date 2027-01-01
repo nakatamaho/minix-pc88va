@@ -10,7 +10,11 @@ _PROTOTYPE(void vafill, (unsigned off, unsigned word, unsigned count));
 _PROTOTYPE(void vashift, (unsigned src, unsigned dst, unsigned count));
 
 PUBLIC volatile unsigned vastage, vastat, vacmd;
-PRIVATE unsigned row, column;
+/* 201 complete 160-byte rows fit below the sprite table at 0x7e00.
+ * Keep the origin in cells. The TSP RSA field uses byte offsets. */
+#define FB_ROWS 201
+#define RSA 0x7f10
+PRIVATE unsigned row, column, origin;
 
 /* The selected 640x400 scan timing is the measured VA and VA2 IPL mode.
  * Each record has a parameter count, command byte and parameter bytes.
@@ -47,14 +51,15 @@ PRIVATE void clear_screen(void)
 {
   vafill(0, ' ', 1600);
   vafill(0x8000, 0x70, 1600);
-  row = column = 0;
+  row = column = origin = 0;
+  vafill(RSA, 0, 1);
 }
 
 PRIVATE void tables(void)
 {
   /* Sprite and screen tables. Active split covers 640x400, pitch 160. */
   vafill(0x7e00, 0, 256);
-  vafill(0x7f04, 25, 1);
+  vafill(0x7f04, FB_ROWS, 1);
   vafill(0x7f08, 160, 1);
   vafill(0x7f0a, 0x7001, 1);
   vafill(0x7f14, 400, 1);
@@ -116,6 +121,7 @@ PRIVATE void cursor(void)
 
 PRIVATE void blank(unsigned pos, unsigned count)
 {
+  pos += origin;
   vafill(2*pos, ' ', count);
   vafill(0x8000 + 2*pos, attr, count);
 }
@@ -126,6 +132,8 @@ PRIVATE void move(unsigned src, unsigned dst, unsigned count)
 {
   unsigned n, off;
 
+  src += origin;
+  dst += origin;
   while (count) {
 	n = count;
 	if (dst > src && n > dst-src) n = dst-src;
@@ -134,6 +142,20 @@ PRIVATE void move(unsigned src, unsigned dst, unsigned count)
 	vashift(2*(src+off), 2*(dst+off), n);
 	vashift(0x8000+2*(src+off), 0x8000+2*(dst+off), n);
   }
+}
+
+/* Prepare both planes before switching the display. At the last
+ * origin the retained rows 182..200 are disjoint from rows 0..18. */
+PRIVATE void scroll(void)
+{
+  if (origin < (FB_ROWS-20)*80) {
+	origin += 80;
+  } else {
+	origin = 0;
+	move((FB_ROWS-19)*80, 0, 19*80);
+  }
+  blank(19*80, 80);
+  vafill(RSA, 2*origin, 1);
 }
 
 PRIVATE unsigned limit(unsigned value, unsigned max)
@@ -239,6 +261,8 @@ PRIVATE int escape(int c)
 
 PUBLIC void vatty(int c)
 {
+  unsigned off;
+
   if (vastage & FAILED) return;
   if (!vastage && !initialize()) return;
   if (escape(c)) return;
@@ -260,8 +284,9 @@ PUBLIC void vatty(int c)
   case '\t': column = (column + 8) & ~7; break;
   default:
 	if (c < ' ' || c == 127) return;
-	vafill(160*row + 2*column, c & 255, 1);
-	vafill(0x8000 + 160*row + 2*column, attr, 1);
+	off = 2*(origin + 80*row + column);
+	vafill(off, c & 255, 1);
+	vafill(0x8000 + off, attr, 1);
 	++column;
   }
   if (column >= 80) {
@@ -269,8 +294,7 @@ PUBLIC void vatty(int c)
 	++row;
   }
   if (row >= 20) {
-	move(80, 0, 1520);
-	blank(1520, 80);
+	scroll();
 #ifdef G_TEST
 	gsample();
 	if (vastage & FAILED) return;

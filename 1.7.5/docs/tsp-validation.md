@@ -122,8 +122,9 @@ any glyph is emitted. Initialization stops display, resets the table,
 sprite, character and attribute regions, and configures composition.
 The eight commands are DSPOFF, SYNC, DSPDEF, ACTSCR, CURDEF, SPRON,
 DSPON and CURS. A steady sprite cursor then moves by descriptor writes.
-The 80 by 20 screen uses a fixed attribute throughout. The overlapping
-forward scroll moves 19 rows and clears the last one.
+The 80 by 20 screen has separate character and attribute planes. The
+current renderer handles CSI attributes and uses RSA for forward scroll.
+The original M2 measurements below predate those changes.
 
 The inherited clock, TVRAM mapping, font selection and palette contents
 remain assumptions. Firmware still loads the system. CPU execution in
@@ -233,3 +234,51 @@ Replays in build/tsp-m0/M2r2/replay also passed the wrap, erase,
 form feed, tab and four-corner test on each model. Both forced-BUSY
 runs reached the timer after 4096 reads and no command, parameter,
 TVRAM or ROM activity by the direct output path.
+
+## RSA scrolling on the shared 1.7.5 and 2.0.4 console
+
+The screen table at TVRAM offset 0x7f00 specifies 201 rows at +4 and
+a pitch of 160 bytes at +8. The word at +0x10 (RSA) is the first
+displayed byte. VAEG reads it in vram/maketextva.c. Row 200 ends at
+0x7d9f for characters and 0xfd9f for attributes. Sprite descriptors
+start at 0x7e00 and the cursor pattern starts at 0xff00.
+
+The origin in direct.c counts cells, from 0 to 181 times 80. An ordinary
+scroll clears the incoming row in both planes before publishing RSA.
+Every 182nd scroll copies rows 182 through 200 to rows 0 through 18,
+clears row 19 and resets RSA. Form feed also resets RSA. CSI editing
+uses logical coordinates and the sprite cursor stays screen relative.
+
+For the M5 window routines, one selection means a write of 0x41 to
+port 0x153 followed by restoration to 0x44. Counts exclude the two
+cursor writes shared by all three paths.
+
+| Path | TVRAM words written | Window selections |
+| --- | ---: | ---: |
+| Previous copy | 3200 | 102 |
+| Advance RSA | 161 | 7 |
+| Compact and reset RSA | 3201 | 103 |
+
+One cycle averages 177.70 words and 7.53 selections per scroll. These
+counts do not predict the elapsed time of a write system call.
+
+Run from the repository root with VAEG and VAEG_ROMS set as in the
+[HOSTDRV instructions](host.md). Build both host disks first. Use the
+emulator with HOSTDRV and debug script support.
+
+```sh
+bash 1.7.5/tools/va/test_csi.sh
+for version in 1.7.5 2.0.4; do
+    for model in va va2; do
+        python3 2.0.4/tools/test_rsa.py "$version" "$model"
+    done
+done
+```
+
+The C model checks the two planes at every newline, including five
+compactions, and tests insertion and deletion away from origin zero.
+The guest test prints rows 982 through 1000 after form feed, then
+prints all 1,000 lines after another form feed. The second capture must
+have RSA 11360, the same visible attributes, prompt and cursor, and
+a byte-identical rendered BMP. These static captures cannot detect
+a transient during a scan on physical hardware.

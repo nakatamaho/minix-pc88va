@@ -9,7 +9,7 @@ import tempfile
 BASE = Path(__file__).resolve().parents[2]
 
 
-def run(model, disk, script, label=None, timeout=600, second=None, *, main_ram=640):
+def run(model, disk, script, label=None, timeout=600, second=None, *, main_ram=640, share=None):
     vaeg = shutil.which(os.environ.get("VAEG") or "vaeg")
     roms = os.environ.get("VAEG_ROMS")
     if not vaeg or not roms or not Path(roms).is_dir():
@@ -31,6 +31,8 @@ def run(model, disk, script, label=None, timeout=600, second=None, *, main_ram=6
     else:
         shutil.copyfile(disk, out/"disk.d88")
         args.extend(["--no-cfg","--no-bkupmem","--fdd1","disk.d88"])
+    if share is not None:
+        args.extend(["--hostdrv-dir", str(share.resolve())])
     if second:
         shutil.copyfile(second, out/"second.d88")
         args.extend(["--fdd2","second.d88"])
@@ -60,7 +62,7 @@ def screen(path):
     mem = memoryview(data)[pos+28:]
     if len(mem) != size or not height:
         raise ValueError("invalid TVRAM capture")
-    first, h, w = struct.unpack_from("<IHH",mem,table+16)
+    first, h, w = struct.unpack_from("<H2xHH",mem,table+16)
     columns, rows = (w & 1023)//8, (h & 510)//height
     return "\n".join("".join(chr(ch) if 32 <= ch < 127 else " "
                            for ch in mem[start:start+2*columns:2]).rstrip()

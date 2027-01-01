@@ -7,7 +7,7 @@ work=$(mktemp -d "$PWD/build/panic.XXXXXXXX")
 echo "$work"
 cp -a Makefile src include reference tools pc88va "$work"
 cd "$work"
-sed -i '/PUBLIC void vatty(int c)/,+1 { /^{/a\  panic("Nested console test", 123);
+sed -i '/PUBLIC void vatty(int c)/,/^}/ { /unsigned off;/a\  panic("Nested console test", 123);
 }' pc88va/tsp/direct.c
 grep 'panic("Nested' pc88va/tsp/direct.c
 make va-tsp-direct >build.log 2>&1

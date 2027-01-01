@@ -8,7 +8,7 @@ import tempfile
 from emulate import run, screen
 from media import BASE, KCS, Node, SECTORS, d88, writefs
 from test_system import symbols, expect
-from test_tsp_probe import plane
+from test_tsp_probe import visible
 
 
 ROOT = BASE/"build/va-direct"
@@ -89,7 +89,7 @@ def check(out):
     expect(out, "scroll", "\n".join("Row%04d" % i for i in range(982, 1001)))
     expect(out, "halt", "PC-88VA halted.")
     for name in ("shell", "edit", "again", "control", "width", "scroll"):
-        mem, cursor = plane(out/(name+".tvram.bin"))
+        mem, cursor = visible(out/(name+".tvram.bin"))
         line = screen(out/name).rstrip().splitlines()
         if line[-1] != "#" or cursor != (16, 10*(len(line)-1)):
             raise ValueError(f"Unexpected cursor at {name}: {cursor}")
@@ -172,7 +172,7 @@ key-tap BACKSPACE 3
 wait-frame 4120
 capture-tvram erased
 input-line cat /mnt/edges
-wait-pc {sym['_vashift']} 1
+wait-pc {sym['_scroll']} 1
 capture edges registers tvram
 exit
 """
@@ -191,7 +191,7 @@ exit
                                   ("wrapped", " x", (0,20)),
                                   ("erased", "", (632,10))):
         if (screen(out/label).rstrip().splitlines() != ["        X", line+suffix]
-                or plane(out/(label+".tvram.bin"))[1] != cursor):
+                or visible(out/(label+".tvram.bin"))[1] != cursor):
             raise ValueError(f"Unexpected wrap fixture at {label}")
     rows = screen(out/"edges").splitlines()
     if rows != ["A"+" "*78+"B"] + [""]*18 + ["C"+" "*78+"D"]:

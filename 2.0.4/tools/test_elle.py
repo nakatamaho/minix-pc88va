@@ -3,7 +3,7 @@ import argparse
 from disk import ROOT, symbols
 import emulate
 from test_system import symbols as old_symbols
-from test_tsp_probe import plane
+from test_tsp_probe import visible
 
 
 def exercise(version, model):
@@ -45,11 +45,11 @@ def check(out):
     if ("ELLE" not in screen.splitlines()[18] or screen.splitlines()[0]
             or edited.splitlines()[0] != "test" or "[0m" in edited):
         raise ValueError("ELLE screen mismatch")
-    mem, cursor = plane(out/"editor.tvram.bin")
+    mem, cursor = visible(out/"editor.tvram.bin")
     line = 0x8000 + 18*160
     if cursor != (0, 0) or bytes(mem[line:line+160:2]) != bytes([0x74])*80:
         raise ValueError("Expected home cursor and reverse mode line")
-    mem, cursor = plane(out/"edit.tvram.bin")
+    mem, cursor = visible(out/"edit.tvram.bin")
     if cursor != (0, 10) or bytes(mem[0x8000:0x8008:2]) != bytes([0x70])*4:
         raise ValueError("Expected normal text and cursor on row two")
 

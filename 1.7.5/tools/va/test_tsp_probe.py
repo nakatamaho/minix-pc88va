@@ -40,6 +40,15 @@ def plane(path):
     return mem, (x & 1023, y & 511)
 
 
+def visible(path):
+    """Return a view relative to the first displayed character and attribute."""
+    mem, cursor = plane(path)
+    first, = struct.unpack_from("<H", mem, 0x7f10)
+    if first % 160 or first + 3200 > 0x7e00:
+        raise ValueError(f"Invalid text origin {first}")
+    return mem[first:], cursor
+
+
 def check(out):
     counts = {r[2]:int(r[3]) for r in (s.split("\t") for s in
               (out/"events.tsv").read_text().splitlines()) if r[0] == "counter"}
