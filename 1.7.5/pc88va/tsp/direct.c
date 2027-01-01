@@ -1,4 +1,4 @@
-/* Native PC-88VA 80x20 console. BNN sections 4.1-4.4, IDP status p.31. */
+/* Native PC-88VA 80x25 console. BNN sections 4.1-4.4, IDP status p.31. */
 #include "kernel.h"
 
 #define CMD 0x142
@@ -12,6 +12,8 @@ _PROTOTYPE(void vashift, (unsigned src, unsigned dst, unsigned count));
 PUBLIC volatile unsigned vastage, vastat, vacmd;
 /* 201 complete 160-byte rows fit below the sprite table at 0x7e00.
  * Keep the origin in cells. The TSP RSA field uses byte offsets. */
+#define ROWS 25
+#define LAST_ROW (ROWS-1)
 #define FB_ROWS 201
 #define RSA 0x7f10
 PRIVATE unsigned row, column, origin;
@@ -23,7 +25,7 @@ PRIVATE unsigned row, column, origin;
 PRIVATE unsigned char setup[] = {
   0, 0x13,                                  /* DSPOFF, including sprites */
   14, 0x10, 1,87,16,0,159,0,16,15,25,0,144,64,7,8, /* SYNC */
-  6, 0x14, 0,128,32,19,17,32,              /* DSPDEF, 2 bytes, 20 rasters */
+  6, 0x14, 0,128,32,15,15,32,              /* DSPDEF, 2 bytes, 16 rasters */
   1, 0x16, 0,                               /* ACTSCR, first split */
   1, 0x15, 0xfa,                            /* CURDEF, sprite 31, steady */
   3, 0x82, 0x7e,0,2,                        /* SPRON, double height */
@@ -49,14 +51,16 @@ PRIVATE int ready(unsigned mask)
 
 PRIVATE void clear_screen(void)
 {
-  vafill(0, ' ', 1600);
-  vafill(0x8000, 0x70, 1600);
+  vafill(0, ' ', (80*ROWS));
+  vafill(0x8000, 0x70, (80*ROWS));
   row = column = origin = 0;
   vafill(RSA, 0, 1);
 }
 
 PRIVATE void tables(void)
 {
+  unsigned i;
+
   /* Sprite and screen tables. Active split covers 640x400, pitch 160. */
   vafill(0x7e00, 0, 256);
   vafill(0x7f04, FB_ROWS, 1);
@@ -65,13 +69,13 @@ PRIVATE void tables(void)
   vafill(0x7f14, 400, 1);
   vafill(0x7f16, 640, 1);
   /* Sprite 31. TSP word BF80 corresponds to CPU offset FF00.
-   * Draw an 8-dot underline in a 32 by 12 monochrome pattern. */
-  vafill(0x7ef8, 0x0800, 1);
+   * Double eight monochrome rows to cover one 8x16 text cell. */
+  vafill(0x7ef8, 0x0400, 1);
   vafill(0x7efa, 0x0400, 1);
   vafill(0x7efc, 0xbf80, 1);
   vafill(0x7efe, 0xf0, 1);
-  vafill(0xff00, 0, 24);
-  vafill(0xff20, 0xff, 1);
+  vafill(0xff00, 0, 16);
+  for (i = 0; i < 8; ++i) vafill(0xff00 + 4*i, 0xff, 1);
   clear_screen();
   /* Sprite over text. Disable both graphics sources without clearing. */
   out_word(0x106, 0x0089);
@@ -115,7 +119,7 @@ PRIVATE unsigned state, arg[8], index_arg;
 
 PRIVATE void cursor(void)
 {
-  vafill(0x7ef8, 0x800 + 10*row, 1);
+  vafill(0x7ef8, 0x400 + 8*row, 1);
   vafill(0x7efa, 0x400 + 8*column, 1);
 }
 
@@ -145,16 +149,16 @@ PRIVATE void move(unsigned src, unsigned dst, unsigned count)
 }
 
 /* Prepare both planes before switching the display. At the last
- * origin the retained rows 182..200 are disjoint from rows 0..18. */
+ * origin the retained rows 177..200 are disjoint from rows 0..23. */
 PRIVATE void scroll(void)
 {
-  if (origin < (FB_ROWS-20)*80) {
+  if (origin < (FB_ROWS-ROWS)*80) {
 	origin += 80;
   } else {
 	origin = 0;
-	move((FB_ROWS-19)*80, 0, 19*80);
+	move((FB_ROWS-LAST_ROW)*80, 0, LAST_ROW*80);
   }
-  blank(19*80, 80);
+  blank(LAST_ROW*80, 80);
   vafill(RSA, 2*origin, 1);
 }
 
@@ -171,16 +175,16 @@ PRIVATE void csi(int c)
 
   switch (c) {
   case 'H': case 'f':
-	row = limit(n-1, 19);
+	row = limit(n-1, LAST_ROW);
 	column = arg[1] ? limit(arg[1]-1, 79) : 0;
 	break;
   case 'A': row -= limit(n, row); break;
-  case 'B': row = limit(row+n, 19); break;
+  case 'B': row = limit(row+n, LAST_ROW); break;
   case 'C': column = limit(column+n, 79); break;
   case 'D': column -= limit(n, column); break;
   case 'J': case 'K':
 	begin = c == 'J' ? 0 : 80*row;
-	end = c == 'J' ? 1600 : begin+80;
+	end = c == 'J' ? (80*ROWS) : begin+80;
 	if (!arg[0]) blank(pos, end-pos);
 	if (arg[0] == 1) blank(begin, pos+1-begin);
 	if (arg[0] == 2) blank(begin, end-begin);
@@ -188,8 +192,8 @@ PRIVATE void csi(int c)
   case 'L': case 'M': case '@': case 'P':
 	if (c == 'L' || c == 'M') {
 		pos = 80*row;
-		end = 1600;
-		n = 80*limit(n, 20-row);
+		end = (80*ROWS);
+		n = 80*limit(n, ROWS-row);
 	} else {
 		end = 80*(row+1);
 		n = limit(n, end-pos);
@@ -239,7 +243,7 @@ PRIVATE int escape(int c)
 	} else if (c == 'M') {
 		if (row) --row;
 		else {
-			move(0, 80, 1520);
+			move(0, 80, LAST_ROW*80);
 			blank(0, 80);
 		}
 		cursor();
@@ -293,13 +297,13 @@ PUBLIC void vatty(int c)
 	column = 0;
 	++row;
   }
-  if (row >= 20) {
+  if (row >= ROWS) {
 	scroll();
 #ifdef G_TEST
 	gsample();
 	if (vastage & FAILED) return;
 #endif
-	row = 19;
+	row = LAST_ROW;
   }
   cursor();
 }

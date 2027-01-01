@@ -23,7 +23,7 @@ _PROTOTYPE(void gcopy, (unsigned seg, unsigned off, unsigned *buf, int mode));
 #define BLOCKS 512
 #define WORDS 256
 
-PRIVATE unsigned want[WORDS], got[WORDS], screen[3200];
+PRIVATE unsigned want[WORDS], got[WORDS], screen[4000], rsa;
 PRIVATE volatile unsigned guard[16];
 PRIVATE unsigned phase, probes, scrolls, ramtime, grtime, vrtime, fail;
 PRIVATE unsigned badseg, badoff, actual, expected;
@@ -46,13 +46,13 @@ PRIVATE void screen_copy(int save)
   unsigned b;
   int i;
   phys_bytes src;
-  /* 3200 code bytes and 3200 attribute bytes. */
+  /* Save or check the 25 visible rows of both planes. */
   for (b = 0; b < 2; ++b) {
-	src = b ? 0xa8000L : 0xa0000L;
-	for (i = 0; i < 1600; i += 160) {
-		phys_copy(src + 2*i, vir2phys(got), 320L);
-		if (save) memcpy(screen+1600*b+i, got, 320);
-		else if (memcmp(screen+1600*b+i, got, 320)) fail = 6;
+	src = (b ? 0xa8000L : 0xa0000L) + rsa;
+	for (i = 0; i < 2000; i += 80) {
+		phys_copy(src + 2*i, vir2phys(got), 160L);
+		if (save) memcpy(screen+2000*b+i, got, 160);
+		else if (memcmp(screen+2000*b+i, got, 160)) fail = 6;
 	}
   }
 }
@@ -164,19 +164,20 @@ PUBLIC void gtest(int c)
 	for (i = 0; i < 16; i++) guard[i] = i ^ 0xa55a;
 	ramtime = bench(vir2phys(want), vir2phys(got));
   }
+  phys_copy(0xa7f10L, vir2phys(&rsa), 2L);
   screen_copy(1);
   if (c == 29) {
 	/* Restore the saved screen after timing 128 complete scrolls. */
 	start = get_uptime();
 	for (i = 0; i < 128; ++i) {
-		vashift(160, 0, 1520);
-		vashift(0x80a0, 0x8000, 1520);
-		vafill(3040, 32, 80);
-		vafill(0x8000+3040, 0x70, 80);
+		vashift(rsa+160, rsa, 1920);
+		vashift(0x80a0+rsa, 0x8000+rsa, 1920);
+		vafill(rsa+3840, 32, 80);
+		vafill(0x8000+rsa+3840, 0x70, 80);
 	}
 	shtime = (unsigned) (get_uptime() - start);
-	phys_copy(vir2phys(screen), 0xa0000L, 3200L);
-	phys_copy(vir2phys(screen+1600), 0xa8000L, 3200L);
+	phys_copy(vir2phys(screen), 0xa0000L+rsa, 4000L);
+	phys_copy(vir2phys(screen+2000), 0xa8000L+rsa, 4000L);
   }
   fail = enter();
   if (!fail && c == 29) {

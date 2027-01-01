@@ -277,7 +277,7 @@
    },
  };
 -PRIVATE struct winsize winsize_defaults;	/* = all zeroes */
-+PRIVATE struct winsize winsize_defaults = { 20, 80, 640, 400 };
++PRIVATE struct winsize winsize_defaults = { 25, 80, 640, 400 };
  
  
 @@ -1291,4 +1291,5 @@

@@ -40,6 +40,7 @@ if [[ ${1:-reference} != reference ]]; then
             cp pc88va/tsp/probe.s "$stage/src/kernel/va.s"
         else
             sed -i '1i #define VA_DIRECT 1' "$stage/src/kernel/console.c"
+            sed -i 's/winsize_defaults = { 20, 80,/winsize_defaults = { 25, 80,/' "$stage/src/kernel/tty.c"
             cp pc88va/tsp/direct.s "$stage/src/kernel/va.s"
             cp pc88va/tsp/direct.c "$stage/src/kernel/"
             if [[ $1 == va-graphics || $1 == va-alias ]]; then
@@ -61,7 +62,7 @@ if [[ ${1:-reference} != reference ]]; then
         sed -i '/^! vafill(/,/^_va_halt:/{ /^_va_halt:/!d; }' "$stage/src/kernel/va.s"
         sed -i 's/direct.o va_fdc.o/direct.o m5.o va_fdc.o/' "$stage/src/kernel/Makefile"
         cat pc88va/m5/window.s >> "$stage/src/kernel/va.s"
-        if [[ $1 == va-memopt ]]; then
+        if [[ $1 == va-memopt || $1 == host ]]; then
             patch -s -d "$stage" -p1 --fuzz=0 < pc88va/memopt.patch
         fi
         if [[ $1 == host || $1 == va-m5mm || $1 == va-memopt ]]; then

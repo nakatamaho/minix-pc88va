@@ -29,12 +29,12 @@ exit
     print(model, "five cells, attributes, CURS and cursor descriptor OK")
 
 
-def plane(path):
+def plane(path, rasters=16):
     data = path.read_bytes()
     base = 16 + struct.unpack_from("<I", data, 12)[0]
     table, attr, height, cursor, sprites, _, size = struct.unpack_from("<7I", data, base)
     mem = memoryview(data)[base+28:]
-    if len(mem) != size or (table, attr, height, cursor, sprites) != (0x7f00, 0x8000, 20, 31, 0x7e00):
+    if len(mem) != size or (table, attr, height, cursor, sprites) != (0x7f00, 0x8000, rasters, 31, 0x7e00):
         raise ValueError("Unexpected inherited layout")
     y, x = struct.unpack_from("<HH", mem, sprites + cursor*8)
     return mem, (x & 1023, y & 511)
@@ -44,7 +44,7 @@ def visible(path):
     """Return a view relative to the first displayed character and attribute."""
     mem, cursor = plane(path)
     first, = struct.unpack_from("<H", mem, 0x7f10)
-    if first % 160 or first + 3200 > 0x7e00:
+    if first % 160 or first + 4000 > 0x7e00:
         raise ValueError(f"Invalid text origin {first}")
     return mem[first:], cursor
 
@@ -54,8 +54,8 @@ def check(out):
               (out/"events.tsv").read_text().splitlines()) if r[0] == "counter"}
     if counts != {"completed": 1, "timeout": 0}:
         raise ValueError(f"Probe counters {counts}")
-    _, old = plane(out/"before.tvram.bin")
-    mem, new = plane(out/"after.tvram.bin")
+    _, old = plane(out/"before.tvram.bin", 20)
+    mem, new = plane(out/"after.tvram.bin", 20)
     if old == new or new != (41*8, 10*10):
         raise ValueError(f"Unexpected cursor {old} -> {new}")
     bmp = (out/"after.screen.bmp").read_bytes()

@@ -1,9 +1,15 @@
 # MINIX 1.7.5 i86 HOSTDRV for VAEG
 
-This separate 40 MB SASI disk uses the direct TSP console and 640 KiB
-of main RAM plus 256 KiB of GVRAM. It requires VAEG with HOSTDRV support.
+This separate 40 MB SASI disk uses the direct TSP console with an 80x25
+display and an 8x16 block cursor. It requires VAEG with HOSTDRV support.
 Use your own ROMs. Keep the transfer directory separate from the working
 disk, source tree, ROMs and other important files.
+
+## Memory selection
+
+Press Enter or wait five seconds for 640 KiB of main RAM. To add 256 KiB
+of GVRAM for a total of 896 KiB, type `256` on the number row and press
+Enter within five seconds. The choice applies to this boot only.
 
 ## Exact MINIX names
 

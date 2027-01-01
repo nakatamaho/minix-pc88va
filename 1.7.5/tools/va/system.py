@@ -33,7 +33,8 @@ def filesystem(cross=CROSS, *, sasi=False):
     root["etc/fstab"].data = b"root=/dev/fd0\nusr=/dev/fd0\n"
     root["etc/ttytab"].data = b"console minix getty\n"
     term = root["etc/termcap"]
-    term.data = term.data.replace(b":co#80:li#25:", b":co#80:li#20:", 1)
+    if not (cross/"root/usr/src/kernel/direct.c").is_file():
+        term.data = term.data.replace(b":co#80:li#25:", b":co#80:li#20:", 1)
     root["etc/rc"].data = (BASE/"pc88va/rc").read_bytes()
     root["etc/profile"].data = b"TZ=JST-9\nexport TZ\n"
     root["etc/mtab"].data = b"/dev/fd0 / 1 rw\n"

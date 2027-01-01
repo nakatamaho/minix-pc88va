@@ -23,8 +23,6 @@ def filesystem(sasi=True, variant=None):
     root["etc/hostname.file"].data = b"pc88va\n"
     root["etc/fstab"].data = f"root={dev}\nusr={dev}\n".encode()
     root["etc/ttytab"].data = b"console minix getty\n"
-    term = root["etc/termcap"]
-    term.data = term.data.replace(b":co#80:li#25:", b":co#80:li#20:", 1)
     root["etc/rc"].data = (ROOT/"pc88va/rc").read_bytes()
     root["etc/profile"].data = b"TZ=JST-9\nexport TZ\n"
     root["etc/mtab"].data = f"{dev} / 1 rw\n".encode()

@@ -1,9 +1,15 @@
 # Mount a VAEG host directory in MINIX 2.0.4
 
-The experimental `host` image is a separate 40 MB SASI build using 640 KiB
-of main RAM and 256 KiB of GVRAM. Use VAEG SDL2 with HOSTDRV v1 support.
+The experimental `host` image is a separate 40 MB SASI build with an 80x25
+display and an 8x16 block cursor. Use VAEG SDL2 with HOSTDRV v1 support.
 The guest FS talks directly to VAEG. It needs neither DOS nor HOSTDRV.COM.
 This image does not include the optional TCP/IP build. Use it only in VAEG.
+
+## Memory selection
+
+Press Enter or wait five seconds for 640 KiB of main RAM. To add 256 KiB
+of GVRAM for a total of 896 KiB, type `256` on the number row and press
+Enter within five seconds. The choice applies to this boot only.
 
 ## Exact MINIX names
 

@@ -6,6 +6,8 @@ PC-88VA 用の MINIX 1.7.5 i86 版。VAEG の VA と VA2 で、40 MB SASI HDD �
 
 ## VAEG のホストフォルダー共有
 
+HOSTDRV 版は 80 桁 × 25 行、8 × 16 ドットのブロックカーソルを使用する。起動時に Enter または 5 秒間の無入力で 640 KiB、上段の数字キーで `256` を入力して Enter で 896 KiB になる。
+
 同梱の拡張版VAEGと更新済みHDIで `--hostdrv-minix` を指定すると、`Makefile` や `.profile` などの名前を大文字・小文字を区別して最大14バイトまで扱える。省略時は従来のDOS 8.3形式。旧版の作業用HDIは退避してから起動する。
 
 [Linux・Windows 用 HOSTDRV 専用版](docs/host.md) は `make host` で作成する。Linux では `./run-pc88va.sh va2 host "$HOME/va-share" --hostdrv-minix` で既存フォルダーを選び、root で `mount -r /dev/host /host` を実行する。書き込みには起動時の `--write` と `mount /dev/host /host` が必要。

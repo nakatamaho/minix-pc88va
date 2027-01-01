@@ -23,7 +23,7 @@ if [[ $variant != fd ]]; then
         -e 's/low_memsize == 640/tot_mem_size == 640/' \
         -e 's/in_byte(/inb(/g;s/out_byte(/outb(/g;s/k_to_click(\([0-9]*\))/\1/g' \
         "$va/m5/m5.c" > "$k/m5.c"
-    if [[ $variant == memopt ]]; then
+    if [[ $variant == memopt || $variant == host ]]; then
         # Keep the hook outside the shared IRQ handler patch context.
         sed -i '/^PRIVATE irq_hook_t hook;$/,+1d; /^#define KEY_DATA/i PRIVATE irq_hook_t hook;\n' "$k/keyboard.c"
         # Reuse the tested menu. The 2.0.4 IRQ hook API and click size differ.

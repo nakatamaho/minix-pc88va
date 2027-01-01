@@ -15,6 +15,8 @@ def development(offline=False):
     if offline:
         from host_seed import seed
         files = seed()
+        term = files["etc/termcap"]
+        term.data = term.data.replace(b":co#80:li#20:", b":co#80:li#25:", 1)
         files["usr/bin/ps"].data = (CROSS/"root/usr/src/tools/ps").read_bytes()
     else:
         files = filesystem(CROSS, sasi=True)

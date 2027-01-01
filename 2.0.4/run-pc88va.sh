@@ -2,7 +2,7 @@
 # Use an independent writable disk. A new build never overwrites guest data.
 set -euo pipefail
 model=${1:-va}
-media=${2:-sasi}
+media=${2:-memopt}
 share=()
 if [[ $media == host ]]; then
     usage_host() {

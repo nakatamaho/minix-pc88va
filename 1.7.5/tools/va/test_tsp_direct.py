@@ -86,14 +86,14 @@ def check(out):
         raise ValueError("Repeated external command failed")
     expect(out, "control", "ZC      X", "END")
     expect(out, "width", "A"*79+"\n"+"B"*80+"\n\n"+"C"*80+"\nC")
-    expect(out, "scroll", "\n".join("Row%04d" % i for i in range(982, 1001)))
+    expect(out, "scroll", "\n".join("Row%04d" % i for i in range(977, 1001)))
     expect(out, "halt", "PC-88VA halted.")
     for name in ("shell", "edit", "again", "control", "width", "scroll"):
         mem, cursor = visible(out/(name+".tvram.bin"))
         line = screen(out/name).rstrip().splitlines()
-        if line[-1] != "#" or cursor != (16, 10*(len(line)-1)):
+        if line[-1] != "#" or cursor != (16, 8*(len(line)-1)):
             raise ValueError(f"Unexpected cursor at {name}: {cursor}")
-        if mem[0x8000:0x8c80] != b"\x70\0"*1600:
+        if mem[0x8000:0x8fa0] != b"\x70\0"*2000:
             raise ValueError(f"Unexpected attributes at {name}")
 
 
@@ -108,9 +108,9 @@ def pixels(path):
         offset = start + 4*((399-y)*width + x)
         return any(bmp[offset:offset+3])
 
-    if not any(lit(x, y) for x in range(8) for y in range(20)):
+    if not any(lit(x, y) for x in range(8) for y in range(16)):
         raise ValueError("Missing initial glyph")
-    if not all(lit(x, y) for x in range(112,120) for y in (236,237)):
+    if not all(lit(x, y) for x in range(112,120) for y in range(176,192)):
         raise ValueError("Missing login cursor")
 
 
@@ -176,7 +176,7 @@ wait-pc {sym['_scroll']} 1
 capture edges registers tvram
 exit
 """
-    data = b"\fA"+b" "*78+b"B"+b"\n"*18+b"C"+b" "*78+b"D"
+    data = b"\fA"+b" "*78+b"B"+b"\n"*23+b"C"+b" "*78+b"D"
     files = {"": Node(0o40755, 0, 0, 840000000),
              "wrap": Node(0o100444, 0, 0, 840000000, b"A\f\tX\n"+b"."*77),
              "edges": Node(0o100444, 0, 0, 840000000, data)}
@@ -187,14 +187,14 @@ exit
     # The fixture puts the first typed character at column 79. Canonical
     # erase sends BS, space, BS, returning to that column on the prior row.
     line = "."*77+"#"
-    for label, suffix, cursor in (("tab", "", (632,10)),
-                                  ("wrapped", " x", (0,20)),
-                                  ("erased", "", (632,10))):
+    for label, suffix, cursor in (("tab", "", (632,8)),
+                                  ("wrapped", " x", (0,16)),
+                                  ("erased", "", (632,8))):
         if (screen(out/label).rstrip().splitlines() != ["        X", line+suffix]
                 or visible(out/(label+".tvram.bin"))[1] != cursor):
             raise ValueError(f"Unexpected wrap fixture at {label}")
     rows = screen(out/"edges").splitlines()
-    if rows != ["A"+" "*78+"B"] + [""]*18 + ["C"+" "*78+"D"]:
+    if rows != ["A"+" "*78+"B"] + [""]*23 + ["C"+" "*78+"D"]:
         raise ValueError("Unexpected edge cells")
     observer(out)
 

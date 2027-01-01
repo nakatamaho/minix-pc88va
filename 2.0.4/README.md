@@ -10,6 +10,8 @@ MINIX 2.0.4 の i86 リアルモード版を VAEG の VA と VA2 で動かす実
 
 ## VAEG のホストフォルダー共有
 
+HOSTDRV 版は 80 桁 × 25 行、8 × 16 ドットのブロックカーソルを使用する。起動時に Enter または 5 秒間の無入力で 640 KiB、上段の数字キーで `256` を入力して Enter で 896 KiB になる。
+
 同梱の拡張版VAEGと更新済みHDIで `--hostdrv-minix` を指定すると、`Makefile` や `.profile` などの名前を大文字・小文字を区別して最大14バイトまで扱える。省略時は従来のDOS 8.3形式。旧版の作業用HDIは退避してから起動する。
 
 [HOSTDRV 専用版の手順](docs/host.md) を参照。Linux では `make host` の後に `./run-pc88va.sh va2 host "$HOME/va-share" --hostdrv-minix`、Windows では `run-host.cmd "C:\VAshare" --hostdrv-minix` で既存フォルダーを指定する。MINIX に root でログインして `mount -r /dev/host /host` を実行する。書き込みには起動時の `--write` と `mount /dev/host /host` の両方が必要。Windows は実行未確認。
@@ -35,7 +37,7 @@ export VAEG_ROMS=/path/to/roms
 
 配布物の保存先は `build/dist/`。別の場所を使う場合は `MINIX204_DIR` に絶対パスを指定する。`media.sha256` は初回取得時に記録した照合値。ビルド時に5ファイルを検査する。ROM とエミュレータは同梱しない。
 
-起動スクリプトの第1引数は `va` または `va2`、第2引数は `sasi`、`memopt`、`2hd`、`self`。機種別の作業コピーに書き込む。再ビルド後も既存の作業コピーを使うので、新しい原本で試す場合は停止後に作業コピーを別名で保存する。
+起動スクリプトの第1引数は `va` または `va2`、第2引数は `sasi`、`memopt`、`2hd`、`self`、`host`。省略時はメニュー版の `memopt` を使う。機種別の作業コピーに書き込む。再ビルド後も既存の作業コピーを使うので、新しい原本で試す場合は停止後に作業コピーを別名で保存する。
 
 ![起動メニュー](docs/menu.png)
 

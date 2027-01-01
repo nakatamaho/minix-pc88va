@@ -80,7 +80,7 @@ def check(out, root, mm, verify=None, expected_tv_irq=0):
     if counts["fail"] or counts["done"] != 1 or any(
             counts[key] < minimum for key, minimum in (
                 ("timer", 1000), ("keyboard", 20), ("sasi", 100),
-                ("fdc", 5), ("scroll", 981), ("shift", 10), ("copy", 1536))):
+                ("fdc", 5), ("scroll", 976), ("shift", 10), ("copy", 1536))):
         raise ValueError("Missing M5 checkpoints or interrupts")
     print(expect(out, "login", "Executing in real mode", "pc88va login:",
                  "896K" if mm else "640K"))
